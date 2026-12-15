@@ -1,0 +1,2960 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="plain-token" content="__TOKEN__">
+<title>plain</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a console. Header with identity and queue, two tabs, runs as a table with a log drawer beside it. */
+:root{
+  --bg:#f2f5f7; --panel:#ffffff; --ink:#15212b; --muted:#58697a; --line:#d2dae1; --soft:#e8edf1;
+  --accent:#2c5b8a; --accent-bg:#e6eff7; --code:#0f1a22; --code-ink:#d7e2ea;
+  --run:#1a6aa3; --run-bg:#e1eff9; --pend:#9a5b00; --pend-bg:#fbeed8;
+  --ok:#13705e; --ok-bg:#dff2ec; --bad:#a3271e; --bad-bg:#fae5e2; --off:#5f7080; --off-bg:#e7ecf0;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e161c; --panel:#16222b; --ink:#e3eaef; --muted:#93a5b3; --line:#2b3f4d; --soft:#1d2d38;
+  --accent:#7db2e3; --accent-bg:#17293a; --code:#0a1116; --code-ink:#cbd8e1;
+  --run:#6fb3e6; --run-bg:#15293a; --pend:#e8a54f; --pend-bg:#35270f;
+  --ok:#4fc2a9; --ok-bg:#10302a; --bad:#f08a80; --bad-bg:#3a1a17; --off:#92a3b0; --off-bg:#212f39;
+  color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* The browser's own [hidden]{display:none} comes from the user-agent stylesheet, and ANY author
+   rule that sets `display` beats it whatever its specificity. `.pill{display:inline-flex}` did, so
+   the read-only pill was shown on every console, read-only or not, which is exactly the thing its
+   own comment warns against. Everything here that hides itself does it with the hidden attribute,
+   so the rule is stated once, in the author origin, where it can win. */
+[hidden]{display:none !important}
+.wrap{max-width:1500px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left)) 40px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px 0}
+.brand{font-size:20px;font-weight:600;letter-spacing:-.01em}
+.brand small{font-weight:400;color:var(--muted);font-size:13px;margin-left:8px}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:13px;white-space:nowrap}
+.pill b{font-weight:600}
+.mono{font-family:var(--mono);font-size:12.5px}
+.ro{color:var(--ok);border-color:var(--ok);background:var(--ok-bg)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 12px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+nav button{border:0;background:none;padding:9px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500}
+nav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+/* Demo mode. Deliberately loud, at the very top, and with no close button: the whole risk of demo
+   mode is a fixture read as the cluster, and a banner somebody can dismiss stops being a warning
+   the moment they dismiss it. Striped so it cannot be mistaken for one of the page's own panels. */
+.demobar{border:2px solid var(--bad);color:var(--bad);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-weight:600;
+  background:repeating-linear-gradient(135deg,var(--bad-bg),var(--bad-bg) 10px,transparent 10px,transparent 20px)}
+.demobar span{display:block;font-weight:400;color:var(--ink);margin-top:3px}
+.pill.demo{color:var(--bad);border-color:var(--bad);background:var(--bad-bg);font-weight:600}
+.banner{border:1px solid var(--bad);background:var(--bad-bg);color:var(--bad);border-radius:8px;padding:10px 14px;margin-bottom:14px}
+.banner b{display:block}
+.banner span{color:var(--ink)}
+.counts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.count{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.count b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.count span{color:var(--muted);font-size:12.5px}
+.count[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-bg)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.filters input,.filters select{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 10px}
+.filters input{min-width:240px;flex:1;max-width:380px}
+.split{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.split.open{grid-template-columns:minmax(0,1fr) minmax(0,560px)}
+@media (max-width:1100px){.split.open{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:1101px){.split.open th:nth-child(5),.split.open td:nth-child(5){display:none}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-width:0}
+.tscroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--soft);vertical-align:middle;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--soft)}
+tbody tr[aria-selected="true"]{background:var(--accent-bg)}
+tbody tr:last-child td{border-bottom:0}
+td.tcell b{font-weight:600}
+td.tcell .lab{color:var(--muted);margin-left:6px}
+td.num{font-variant-numeric:tabular-nums}
+td.dim,.dim{color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:5px;font-size:12px;font-weight:500;border:1px solid transparent;white-space:nowrap}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.s-run{color:var(--run);background:var(--run-bg)} .s-run::before{animation:pulse 1.6s ease-in-out infinite}
+.s-pend{color:var(--pend);background:var(--pend-bg)} .s-pend::before{background:none;border:1.5px solid currentColor}
+.s-ok{color:var(--ok);background:var(--ok-bg)}
+.s-bad{color:var(--bad);background:var(--bad-bg)} .s-bad::before{border-radius:1px;transform:rotate(45deg)}
+.s-off{color:var(--off);background:var(--off-bg)} .s-off::before{opacity:.6}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.s-run::before{animation:none}}
+.empty{padding:36px 16px;text-align:center;color:var(--muted)}
+.detail{padding:0;display:flex;flex-direction:column;max-height:calc(100vh - 150px);position:sticky;top:12px}
+.dhead{display:flex;gap:10px;align-items:flex-start;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.dhead h2{margin:0;font-size:15px;font-weight:600;word-break:break-all}
+.dhead .x{margin-left:auto}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;padding:10px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.meta dt{color:var(--muted)} .meta dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.tabs{display:flex;gap:4px;padding:8px 12px 0;align-items:center}
+.tabs button{border:0;background:none;padding:6px 10px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tabs .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+pre.out{margin:8px 12px 12px;padding:12px;background:var(--code);color:var(--code-ink);border-radius:6px;overflow:auto;flex:1;min-height:160px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all}
+.groups{display:grid;gap:18px}
+.group h3{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.tool{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tool:hover,.tool[aria-expanded="true"]{border-color:var(--accent)}
+.tool .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tool .nm{font-family:var(--mono);font-weight:500}
+.tool .sum{color:var(--muted);font-size:12.5px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tool.full{grid-column:1/-1}
+.tool .more{margin-top:4px;border-top:1px solid var(--soft);padding-top:8px;font-size:13px;cursor:auto;display:grid;gap:8px}
+.tool dl{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:3px 14px;margin:0}
+.tool dt{font-family:var(--mono);font-size:12px} .tool dd{margin:0;color:var(--muted)}
+/* why a tool will not run, and what to do about it. The sentences come from plain/advice.py: the
+   page never writes its own, or the Tools screen and the preflight would disagree. */
+.adv{border:1px solid var(--line);border-left:3px solid var(--pend);border-radius:6px;padding:8px 10px;display:grid;gap:5px;font-size:13px}
+.adv.stop{border-left-color:var(--bad)}
+.adv .why{font-weight:600}
+.adv .do,.adv .alt{color:var(--muted)}
+.adv code{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.adv .where{font-family:var(--mono);font-size:11.5px;color:var(--muted);word-break:break-all}
+.adv .alt button{font:inherit;font-family:var(--mono);font-size:12px;color:var(--accent);background:none;border:1px solid var(--line);border-radius:4px;padding:0 5px;cursor:pointer}
+.adv .alt button:hover{border-color:var(--accent)}
+.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.note{color:var(--muted);font-size:13px;margin:0 0 12px;max-width:80ch}
+.loading{color:var(--muted);padding:24px 16px}
+/* --- new run: tool picker, generated form, script preview --- */
+.nsplit{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:1200px){.nsplit.two{grid-template-columns:minmax(0,1fr) minmax(0,640px)}}
+.sec{padding:14px 16px}
+.sec h3{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.pick{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.pick button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;text-align:left;cursor:pointer;display:grid;gap:5px}
+.pick button:hover{border-color:var(--accent)}
+.pick button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-bg)}
+.pick .nm{font-family:var(--mono);font-weight:500;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pick .sum{color:var(--muted);font-size:12px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.field{display:grid;gap:4px;min-width:0}
+.field.wide{grid-column:1/-1}
+.field label{font-size:12.5px;font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.field input[type=text],.field input[type=number],.field select{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 9px}
+.field input.mono{font-family:var(--mono);font-size:12.5px}
+.field .hint{font-size:11.5px;color:var(--muted)}
+.field .bad input,.field input.bad,.field select.bad{border-color:var(--bad)}
+.req{color:var(--bad)}
+.flag{font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-family:var(--mono)}
+.pickrow{display:flex;align-items:center;gap:8px;margin-top:4px}
+.stage{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:10px;margin-bottom:10px}
+.stage.off{opacity:.65}
+.stage .shead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stage .num{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.stage .nm{font-family:var(--mono);font-weight:500}
+.stage .grow{flex:1}
+.wired{font-size:12.5px;color:var(--muted);border-left:2px solid var(--accent);padding:2px 0 2px 10px}
+.wired b{font-family:var(--mono);color:var(--ink);font-weight:500}
+.gaps{margin:0;padding:0 0 0 18px;font-size:12.5px;color:var(--muted);display:grid;gap:4px}
+.pcard{position:relative}
+.pcard .miss{font-size:11.5px;color:var(--pend)}
+.flow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-family:var(--mono);font-size:12px}
+.flow .arr{color:var(--muted)}
+/* The flowchart. One row per step, drawn with boxes rather than an SVG: the rows have to wrap on a
+   narrow window, carry real buttons and be reachable by keyboard, and a hand-laid SVG gives up all
+   three to gain a diagonal line nobody needed. */
+.fchart{display:grid;gap:0;margin:0 0 4px}
+.fnode{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;
+  border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel);
+  text-align:left;width:100%;font:inherit;color:inherit;cursor:pointer}
+.fnode:hover{border-color:var(--accent)}
+.fnode[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-bg)}
+.fnode.drop{border-left:3px solid var(--pend)}
+.fnode.bad{border-color:var(--bad);background:var(--bad-bg)}
+.fnode .role{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);
+  min-width:9ch}
+.fnode .nm{font-family:var(--mono);font-size:12.5px}
+.fnode .does{display:block;font-size:11.5px;color:var(--muted)}
+.fnode .side{display:flex;gap:6px;align-items:center}
+.fedge{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center;
+  padding:3px 0 3px 14px;font-size:11.5px;color:var(--muted)}
+.fedge .bar{width:2px;height:22px;background:var(--line);margin-left:9px}
+.fedge .bar.fan{background:none;border-left:2px dashed var(--line);width:0}
+.fedge code{font-size:11px}
+.fgap{display:flex;gap:8px;align-items:center;padding:2px 0 2px 24px}
+.fgap .ins{font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px dashed var(--line);
+  background:transparent;color:var(--muted);cursor:pointer;font:inherit}
+.fgap .ins:hover:not(:disabled){border-style:solid;border-color:var(--accent);color:var(--accent)}
+/* A refused one is shown, not hidden: "not offered" and "offered and quietly does nothing" look the
+   same from a form, and only one of them is safe. It has to LOOK refused, though, and carry why. */
+.fgap .ins:disabled{opacity:.42;cursor:help;text-decoration:line-through}
+.slots{display:grid;gap:8px;margin:0 0 14px}
+.slot{display:grid;grid-template-columns:minmax(0,14ch) minmax(0,1fr);gap:10px;align-items:start;
+  font-size:12.5px}
+.slot .t{color:var(--muted)}
+.slot .pick2{display:flex;gap:6px;flex-wrap:wrap}
+.slot .pick2 button{font:inherit;font-size:11.5px;font-family:var(--mono);padding:2px 9px;
+  border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer}
+.slot .pick2 button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-bg);color:var(--ink)}
+.slot .pick2 button:disabled{opacity:.45;cursor:not-allowed}
+.notelist{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:12.5px;color:var(--muted)}
+.notelist b{font-family:var(--mono);color:var(--ink);font-weight:500}
+.btn.pick{padding:3px 10px;font-size:12px}
+.pickmsg{margin:0}
+.fetchrow{display:inline-flex;gap:4px;align-items:center}
+.fetchrow .acc{width:15ch;padding:3px 6px;font-size:12px}
+.chains{display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:6px}
+.chainchip{padding:1px 6px;font-size:11px}
+.check{display:flex;gap:7px;align-items:center;font-size:13px}
+.advbar{margin-top:12px;border-top:1px solid var(--soft);padding-top:10px}
+.probs{display:grid;gap:6px;margin:0 0 12px;padding:0;list-style:none}
+.prob{border:1px solid;border-radius:6px;padding:7px 10px;font-size:13px}
+.prob.error{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+.prob.warning{border-color:var(--pend);background:var(--pend-bg);color:var(--pend)}
+.prob b{font-family:var(--mono);font-weight:500}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.btn.go{border-color:var(--accent);background:var(--accent-bg);color:var(--accent);font-weight:500}
+.ulist{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:12.5px}
+.ulist li{display:flex;gap:8px;flex-wrap:wrap}
+/* --- the plan: one row per precondition, so a fail is never a colour alone --- */
+.chks{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.chk{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;border:1px solid var(--line);
+     border-radius:6px;padding:7px 10px;background:var(--panel);font-size:13px}
+.chk .v{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:1px 7px;
+        border-radius:999px;border:1px solid;align-self:start;white-space:nowrap}
+.chk .l{font-weight:500}
+.chk .m{grid-column:2;color:var(--ink);overflow-wrap:anywhere}
+.chk .h{grid-column:2;color:var(--muted);font-size:12.5px}
+.chk.pass .v{color:var(--ok);background:var(--ok-bg);border-color:var(--ok)}
+.chk.warn{border-color:var(--pend)} .chk.warn .v{color:var(--pend);background:var(--pend-bg);border-color:var(--pend)}
+.chk.fail{border-color:var(--bad)} .chk.fail .v{color:var(--bad);background:var(--bad-bg);border-color:var(--bad)}
+.chk.unknown .v{color:var(--off);background:var(--off-bg);border-color:var(--off)}
+.verdict{border:1px solid;border-radius:8px;padding:10px 12px;margin:0 0 12px;font-size:13px}
+.verdict.go{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
+.verdict.stop{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+.verdict.ask{border-color:var(--pend);background:var(--pend-bg);color:var(--pend)}
+.verdict b{display:block}
+.verdict span{color:var(--ink)}
+.caps{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 0}
+.cap{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+.cap.free{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
+.cap.want{font-weight:600;border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+/* --- structure viewer: pick hotspots off the target itself --- */
+.vbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px}
+.vbar select{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 7px;font-family:var(--mono);font-size:12.5px}
+.vwrap{position:relative;height:380px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.vwrap canvas{display:block}
+.vmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--muted);font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;min-height:26px;align-items:center}
+.hchip{font-family:var(--mono);font-size:12px;border:1px solid var(--accent);background:var(--accent-bg);color:var(--accent);border-radius:999px;padding:2px 8px;cursor:pointer}
+.hchip:hover{text-decoration:line-through}
+.chips .dim{font-size:12.5px}
+/* --- outputs and results: what a run produced, and what was brought here --- */
+.pane{min-height:100px}
+.obar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin:0 0 9px}
+.kf{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:2px 9px;
+    cursor:pointer;font-size:12px;font-family:inherit}
+.kf[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:var(--accent-bg);font-weight:600}
+.fscroll{max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.ftab{width:100%;border-collapse:collapse;font-size:12.5px}
+.ftab th{position:sticky;top:0;background:var(--bg);text-align:left;font-weight:500;color:var(--muted);
+         font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:5px 7px;border-bottom:1px solid var(--line)}
+.ftab td{padding:3px 7px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.ftab td.n,.ftab th.n{text-align:right;font-family:var(--mono);white-space:nowrap}
+.ftab td.seq{font-family:var(--mono);font-size:11.5px;max-width:34ch;overflow-wrap:anywhere}
+.ftab tbody tr:hover{background:var(--panel)}
+.ftab tr.inrow td{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="demobar" id="demobar" role="alert" hidden></div>
+  <header>
+    <div class="brand">plain<small id="sub">protein design toolbox</small></div>
+    <span class="pill ro" id="romode" title="This server cannot submit, cancel or write on the cluster" hidden>read-only</span>
+    <span class="pill demo" id="demopill" title="No cluster is connected: every job, log and output shown is fixture data" hidden>demo</span>
+    <span class="spacer"></span>
+    <span class="pill" id="who">connecting</span>
+    <span class="pill" id="queue" title="Jobs on the shared GPU partition right now">queue</span>
+    <span class="dim" id="age"></span>
+    <button class="btn" id="refresh">Refresh</button>
+  </header>
+  <div id="error"></div>
+  <nav role="tablist" aria-label="Views">
+    <button role="tab" id="tab-runs" aria-selected="true">Runs</button>
+    <button role="tab" id="tab-new" aria-selected="false">New run</button>
+    <button role="tab" id="tab-pipeline" aria-selected="false">Pipeline</button>
+    <button role="tab" id="tab-configs" aria-selected="false">Configs</button>
+    <button role="tab" id="tab-tools" aria-selected="false">Tools</button>
+  </nav>
+
+  <section id="view-runs">
+    <div class="counts" id="counts"></div>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Filter by tool, label or run id" aria-label="Filter runs">
+      <select id="days" aria-label="Time window">
+        <option value="3">last 3 days</option><option value="14" selected>last 14 days</option>
+        <option value="30">last 30 days</option><option value="90">last 90 days</option>
+      </select>
+      <span class="dim" id="trunc"></span>
+    </div>
+    <div class="split" id="split">
+      <div class="card tscroll" id="runs"><div class="loading">Reading runs from the cluster</div></div>
+      <aside class="card detail" id="detail" hidden></aside>
+    </div>
+  </section>
+
+  <section id="view-new" hidden>
+    <p class="note">Fill a tool's parameters, read the job it would produce, then check the cluster.
+      "Show the script" renders it here with no cluster call at all; "Check the cluster" adds the
+      preconditions and gives the plan a token. Only the plan can be sent, and only as the exact script
+      it showed you.</p>
+    <div class="nsplit" id="nsplit">
+      <div>
+        <div class="card sec"><h3>Tool</h3><div class="pick" id="npick"><div class="loading">Loading the tool catalogue</div></div></div>
+        <div id="nform"></div>
+        <div id="nview" hidden></div>
+      </div>
+      <aside id="nprev" hidden></aside>
+    </div>
+  </section>
+
+  <section id="view-pipeline" hidden>
+    <p class="note">Describe the binder once, and each tool is given the same description in its own
+      spelling. A pipeline is three steps, backbone generation, sequence design and structure
+      validation, plus the filters between them: generation is cheap and prediction is not, so what
+      makes a funnel worth the name is what gets dropped in between. Every step is its own job, so a
+      threshold can be changed and re-run without generating anything again. Nothing here is a new
+      way to reach the cluster: every step becomes an ordinary plan, and only a plan you have seen
+      can be sent.</p>
+    <div class="nsplit" id="dsplit">
+      <div>
+        <div class="card sec" id="dpresets"><h3>Start from</h3><div class="loading">Loading the presets</div></div>
+        <div class="card sec" id="dbrief"><h3>The binder</h3><div class="loading">Loading the brief</div></div>
+        <div id="dview" hidden></div>
+        <div class="card sec" id="dflow"><h3>The pipeline</h3><div class="loading">Loading the catalogue</div></div>
+        <div class="card sec" id="dstages"><h3>Steps</h3></div>
+      </div>
+      <aside id="dprev" hidden></aside>
+    </div>
+  </section>
+
+  <section id="view-configs" hidden>
+    <p class="note">Several tools are driven by a FILE rather than by parameters, and that file is
+      settings all the way down: BindCraft exposes one typed parameter and four files, and its
+      advanced settings have 68 keys. Here they are questions, and the program writes the file.
+      Nothing on this page reaches the cluster: a built file is staged on this computer exactly like
+      one you picked, and it travels with the run at submit time as it always did.</p>
+    <p class="note">This section belongs to no tool, on purpose. <b>The binder</b> holds the facts,
+      written once and spelled differently for each tool by the program. <b>The settings</b> are
+      keyed by their own name and shared, so changing generator does not throw away what you typed.
+      A fact is never copied between tools raw: the same hotspot is <code>A384</code> for rfd3 and
+      <code>384</code> for BindCraft, and the wrong one of those does not fail, it runs and designs
+      against the whole surface.</p>
+    <div class="nsplit" id="csplit">
+      <div>
+        <div class="card sec" id="cbrief"><h3>The binder</h3><div class="loading">Loading the brief</div></div>
+        <div class="card sec" id="csettings"><h3>The settings</h3><div class="loading">Loading</div></div>
+        <div class="card sec" id="cfiles"><h3>Files</h3><div class="loading">Loading</div></div>
+        <div id="cform"></div>
+      </div>
+      <aside id="cprev" hidden></aside>
+    </div>
+  </section>
+
+  <section id="view-tools" hidden>
+    <p class="note" id="toolsnote">Access is tested for your account on the cluster. A tool is blocked when it exists but your account cannot read or execute part of it.</p>
+    <div class="groups" id="groups"><div class="loading">Loading tools</div></div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
+<script src="bridge.js"></script>
+<script>
+"use strict";
+var TOKEN = document.querySelector('meta[name="plain-token"]').content;
+var S = {vmemo: {}, runs: [], filter: "ALL", q: "", days: 14, sel: null, tab: "log", lines: 80, tools: [], health: null,
+         fetchedAt: 0, open: null, view: "runs",
+         schema: null, newTool: null, values: {}, run: {label: "", cpu: "false"}, slurm: {},
+         adv: false, problems: [], preview: null, plan: null, planning: false, voided: false,
+         sent: null, sending: false, confirmText: "",
+         out: null, kind: "ALL", chosen: {}, fetching: false, fetched: null, big: null,
+         met: null, arm: false, cancelling: false, readOnly: true,
+         struct: null, viewer: null, hot: [], vchain: "", molLoad: null,
+         pick: "hot", range: null, vlen: "60-80",
+         /* The configuration section. TWO stores, and neither is keyed by tool, which is the whole
+            point: the facts live in `d.brief` (shared with the Pipeline tab, the same object) and
+            the knobs live in `c.settings`, keyed by each field's own name. Switching tool
+            re-points which file a setting is written into and changes nothing about the value.
+            `c.built` remembers the file each config was written to, so a buildable field anywhere
+            else on the page can offer it instead of asking for a path. */
+         c: {cat: null, settings: {}, sel: null, form: null, built: {}, text: "", problems: [],
+             busy: false, msg: "", name: "", loadPath: "", unbrief: {}, factTimer: null,
+             advBrief: false, advFile: false,
+             /* What was typed on each FILE, keyed by "<tool>.<param>". The shared settings survive
+                a change of tool because they are not keyed by tool at all; a file's own overrides
+                and its extra repeated rows need this, or closing bc2's campaign and re-opening it
+                would quietly drop the second target. Found by doing exactly that. */
+             vals: {}},
+         d: {fields: null, tools: [], unsupported: {}, presets: null, links: null, staging: true,
+             brief: {}, stages: [], notes: [], preset: null, missing: [], problems: [],
+             adv: {}, plan: null, voided: false, sent: null, sending: false, planning: false,
+             confirmText: "",
+             /* The run package: what the last `Download the run package` wrote, or its refusal.
+                `packing` is its own flag and not `planning`, because the two buttons are different
+                questions and a page that disabled both would say the cluster was being checked. */
+             packing: false, pkg: null,
+             /* "<step index>:<param>" for a parameter the brief answers that the person asked to
+                set on the step anyway. Not derived from the value: copying the brief's answer in
+                makes the two equal, which is exactly the state that hides the box. */
+             unbrief: {},
+             /* The pipeline composer. `stages` above IS the pipeline; `cat` is what can fill each
+                role, `flow` is the server's reading of the current list (nodes, edges, what else
+                could do each step, what fits in each gap), `sel` is the step the person clicked,
+                and `flowSeq` drops a stale answer when a later edit has already asked again. */
+             cat: null, flow: null, sel: null, flowSeq: 0, stepNotes: []}};
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+  return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); };
+
+function call(path, opts) {
+  opts = opts || {};
+  var init = {method: opts.method || "GET", headers: {"X-Plain-Token": TOKEN}};
+  if (opts.raw !== undefined) {
+    /* A File, sent as the body itself. Not multipart: that needs python-multipart on the server,
+       a new line in ui/requirements.txt, and a clone whose ui/.venv/.ready already exists does not
+       reinstall on `git pull`, so the obvious dependency would break the machines that updated. */
+    init.body = opts.raw;
+    if (opts.filename) init.headers["X-Plain-Filename"] = opts.filename;
+  } else if (opts.body !== undefined) {
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(opts.body);
+  }
+  return fetch(path, init).then(function (r) {
+    return r.json().then(function (j) {
+      if (!r.ok) { var e = new Error(j.message || r.statusText); e.hint = j.hint; e.code = j.code; throw e; }
+      return j;
+    });
+  });
+}
+function showError(e) {
+  $("error").innerHTML = e ? '<div class="banner" role="alert"><b>' + esc(e.message) + '</b><span>' + esc(e.hint || "") + '</span></div>' : "";
+}
+
+/* ---------- formatting ---------- */
+var BAD = {FAILED: 1, TIMEOUT: 1, OUT_OF_MEMORY: 1, NODE_FAIL: 1, BOOT_FAIL: 1, DEADLINE: 1};
+function stateClass(s) {
+  if (s === "RUNNING") return "s-run";
+  if (s === "PENDING") return "s-pend";
+  if (s === "COMPLETED") return "s-ok";
+  if (BAD[s]) return "s-bad";
+  return "s-off";
+}
+function chip(s) { return '<span class="chip ' + stateClass(s) + '">' + esc(s.toLowerCase().replace(/_/g, " ")) + '</span>'; }
+function parseRun(r) {
+  if (r.kind && r.kind !== "run") return {when: r.submitted ? new Date(r.submitted) : null, label: ""};
+  var m = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_(.*)$/.exec(r.run_id);
+  var when = m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+  var rest = m ? m[7] : r.run_id;
+  var label = rest.indexOf(r.tool + "_") === 0 ? rest.slice(r.tool.length + 1) : "";
+  return {when: when, label: label};
+}
+function ago(d) {
+  if (!d) return "";
+  var s = Math.max(0, (Date.now() - d.getTime()) / 1000);
+  if (s < 90) return "just now";
+  if (s < 5400) return Math.round(s / 60) + " min ago";
+  if (s < 129600) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+}
+function stamp(d) { return d ? d.toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : ""; }
+
+/* ---------- runs ---------- */
+function visibleRuns() {
+  var q = S.q.trim().toLowerCase();
+  return S.runs.filter(function (r) {
+    if (S.filter !== "ALL" && groupOf(r.state) !== S.filter) return false;
+    return !q || (r.tool + " " + r.run_id + " " + r.job_id).toLowerCase().indexOf(q) >= 0;
+  });
+}
+function groupOf(s) { return s === "RUNNING" || s === "PENDING" || s === "COMPLETED" ? s : (BAD[s] ? "FAILED" : "OTHER"); }
+function renderCounts() {
+  var c = {ALL: S.runs.length, RUNNING: 0, PENDING: 0, COMPLETED: 0, FAILED: 0, OTHER: 0};
+  S.runs.forEach(function (r) { c[groupOf(r.state)]++; });
+  var names = [["ALL", "all"], ["RUNNING", "running"], ["PENDING", "pending"], ["COMPLETED", "completed"], ["FAILED", "failed"], ["OTHER", "cancelled or other"]];
+  $("counts").innerHTML = names.map(function (n) {
+    return '<button class="count" data-f="' + n[0] + '" aria-pressed="' + (S.filter === n[0]) + '"><b>' + c[n[0]] + '</b><span>' + n[1] + '</span></button>';
+  }).join("");
+}
+function renderRuns() {
+  renderCounts();
+  var rows = visibleRuns();
+  if (!rows.length) {
+    $("runs").innerHTML = '<div class="empty">' + (S.runs.length ? "No run matches this filter." : "No jobs in the selected window.") + '</div>';
+    return;
+  }
+  $("runs").innerHTML = '<table><thead><tr><th>State</th><th>Tool</th><th>Submitted</th><th>Elapsed</th><th>Partition</th><th>Job</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      var p = parseRun(r);
+      return '<tr tabindex="0" data-id="' + esc(r.run_id) + '" aria-selected="' + (S.sel === r.run_id) + '">' +
+        '<td>' + chip(r.state) + '</td>' +
+        '<td class="tcell"><b>' + esc(r.tool) + '</b>' + (r.kind && r.kind !== "run" ? '<span class="lab">' + esc(r.kind) + '</span>' : "") + (p.label ? '<span class="lab">' + esc(p.label) + '</span>' : "") + '</td>' +
+        '<td class="num">' + esc(stamp(p.when)) + ' <span class="dim">' + esc(ago(p.when)) + '</span></td>' +
+        '<td class="num">' + esc(r.elapsed) + '</td><td class="dim">' + esc(r.partition) + '</td>' +
+        '<td class="mono dim">' + esc(r.job_id) + '</td></tr>';
+    }).join("") + '</tbody></table>';
+}
+function selected() { return S.runs.filter(function (r) { return r.run_id === S.sel; })[0]; }
+function renderDetail() {
+  var r = selected(), d = $("detail");
+  $("split").className = "split" + (r ? " open" : "");
+  d.hidden = !r;
+  if (!r) return;
+  var p = parseRun(r);
+  d.innerHTML =
+    '<div class="dhead"><div><h2>' + esc(r.tool) + (p.label ? ' <span class="dim">' + esc(p.label) + '</span>' : "") + '</h2>' +
+    '<div class="mono dim">' + esc(r.run_id) + '</div></div><span class="x">' + chip(r.state) + '</span>' +
+    '<button class="btn" id="close" aria-label="Close details">Close</button></div>' +
+    '<dl class="meta"><dt>Job</dt><dd class="mono">' + esc(r.job_id) + '</dd>' +
+    '<dt>Partition</dt><dd>' + esc(r.partition) + '</dd>' +
+    '<dt>Started</dt><dd>' + esc(r.start) + '</dd><dt>Ended</dt><dd>' + esc(r.end) + '</dd>' +
+    '<dt>Elapsed</dt><dd>' + esc(r.elapsed) + '</dd>' +
+    '<dt>Run dir</dt><dd class="mono">' + esc(r.run_dir) + ' <button class="btn" id="copy" style="padding:0 8px">Copy</button></dd></dl>' +
+    detailActionsHTML(r) +
+    '<div class="tabs" role="tablist">' +
+    [["log", "Log"], ["script", "Script"], ["outputs", "Outputs"], ["results", "Results"]].map(function (t) {
+      return '<button role="tab" data-t="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + t[1] + '</button>';
+    }).join("") +
+    '<span class="right">' + (S.tab === "log"
+      ? '<select id="lines" aria-label="Log lines"><option>40</option><option>80</option><option>200</option><option>500</option></select>' : "") +
+    '<button class="btn" id="reload">Reload</button></span></div>' +
+    '<div class="pane" id="pane"><div class="loading">Loading</div></div>';
+  if ($("lines")) $("lines").value = String(S.lines);
+  loadPane();
+}
+/* Cancel is armed by one click and done by a second: the first click cannot cost anything, and the
+   job id it will act on is printed in the second button rather than assumed from the row. */
+function detailActionsHTML(r) {
+  if (r.kind && r.kind !== "run") return '<div class="actions" id="dact" hidden></div>';
+  var live = r.state === "RUNNING" || r.state === "PENDING", out = "";
+  if (live && !S.readOnly) {
+    out += S.arm
+      ? '<button class="btn" id="cancelgo"' + (S.cancelling ? " disabled" : "") + '>' +
+        (S.cancelling ? "Cancelling..." : "Really cancel job " + esc(r.job_id)) + '</button>' +
+        '<button class="btn" id="cancelno">Keep it running</button>'
+      : '<button class="btn" id="cancel">Cancel this job</button>';
+  } else if (live) {
+    out += '<span class="dim">Read-only: this console cannot cancel.</span>';
+  }
+  out += '<button class="btn" id="rerun">Re-run with these parameters</button>';
+  return '<div class="actions" id="dact" style="padding:0 0 10px">' + out + '</div>';
+}
+/* Arming, disarming and finishing a cancel change one row of buttons. Redrawing the whole drawer
+   would re-fetch the pane, which is an ssh call, for a click that changed nothing on the cluster. */
+function renderActions() {
+  var el = $("dact"), r = selected();
+  if (el && r) el.outerHTML = detailActionsHTML(r);
+}
+function loadPane() {
+  var r = selected(), box = $("pane"); if (!r || !box) return;
+  if (r.kind && r.kind !== "run") {
+    box.innerHTML = '<pre class="out">' + esc(r.kind === "maintenance"
+      ? "Install/maintenance job: its log is maint_<name>_" + r.job_id + ".log in the runs directory (not shown by this page yet)."
+      : "Not a toolbox run (" + r.name + "), so there is no toolbox log or script to show. Run dir: " + r.run_dir) + '</pre>';
+    return;
+  }
+  var id = r.run_id, tab = S.tab;
+  var path = tab === "log" ? "/log?lines=" + S.lines : tab === "script" ? "/script"
+    : tab === "outputs" ? "/outputs" : "/metrics";
+  // Every pane answer is checked against the selection it was asked for: the drawer can be moved to
+  // another run while a listing is still in flight, and painting that answer would attribute one
+  // run's files to another.
+  var fresh = function () { return S.sel === id && S.tab === tab && $("pane"); };
+  call("/api/runs/" + encodeURIComponent(id) + path).then(function (j) {
+    if (!fresh()) return;
+    if (tab === "log" || tab === "script") {
+      var text = tab === "log" ? (j.found ? j.log : "No slurm log in this run directory yet.")
+        : (j.found ? j.script : "job.sbatch not found.");
+      $("pane").innerHTML = '<pre class="out" id="out"></pre>';
+      var o = $("out"); o.textContent = text; if (tab === "log") o.scrollTop = o.scrollHeight;
+    } else if (tab === "outputs") {
+      S.out = j; S.chosen = {}; S.fetched = null; S.big = null; renderOutputs();
+    } else {
+      S.met = j; renderResults();
+    }
+  }).catch(function (e) { if (fresh()) $("pane").innerHTML = '<pre class="out">' + esc(e.message) + '</pre>'; });
+}
+
+/* ---------- outputs: list what the run wrote, bring back only what was ticked ---------- */
+var KINDS = ["ALL", "structure", "sequence", "metrics", "log", "other"];
+function shownFiles() {
+  var f = (S.out && S.out.files) || [];
+  return S.kind === "ALL" ? f : f.filter(function (x) { return x.kind === S.kind; });
+}
+function chosenFiles() {
+  return ((S.out && S.out.files) || []).filter(function (x) { return S.chosen[x.path]; });
+}
+function renderOutputs() {
+  var box = $("pane"), j = S.out; if (!box || !j) return;
+  if (!j.exists) {
+    box.innerHTML = '<p class="note">This run has no <b class="mono">out/</b> directory yet. A job that has ' +
+      'not started, or one that failed before its first write, has nothing here. Run dir: <span class="mono">' +
+      esc(j.out_dir) + '</span></p>';
+    return;
+  }
+  var files = shownFiles(), counts = {};
+  (j.files || []).forEach(function (x) { counts[x.kind] = (counts[x.kind] || 0) + 1; });
+  var allShown = files.length && files.every(function (x) { return S.chosen[x.path]; });
+  box.innerHTML =
+    '<div class="obar"><b>' + j.n_files + ' file' + (j.n_files === 1 ? "" : "s") + '</b>' +
+    '<span class="dim">' + esc(bytesText(j.total_bytes)) + ' on the cluster</span>' +
+    KINDS.map(function (k) {
+      var n = k === "ALL" ? (j.files || []).length : (counts[k] || 0);
+      return n ? '<button class="kf" data-k="' + k + '" aria-pressed="' + (S.kind === k) + '">' +
+        esc(k) + ' ' + n + '</button>' : "";
+    }).join("") + '</div>' +
+    (j.truncated ? '<p class="note">More files than this page lists, so only the first ' +
+      (j.files || []).length + ' are shown. The rest are still on the cluster.</p>' : "") +
+    '<div class="fscroll"><table class="ftab"><thead><tr>' +
+    '<th><input type="checkbox" id="fall" aria-label="Select every file shown"' + (allShown ? " checked" : "") + '></th>' +
+    '<th>file</th><th>kind</th><th class="n">size</th></tr></thead><tbody>' +
+    (files.length ? files.map(function (x) {
+      return '<tr><td><input type="checkbox" data-f="' + esc(x.path) + '"' + (S.chosen[x.path] ? " checked" : "") + '></td>' +
+        '<td class="mono">' + esc(x.path) + '</td><td class="dim">' + esc(x.kind) + '</td>' +
+        '<td class="n">' + esc(bytesText(x.bytes)) + '</td></tr>';
+    }).join("") : '<tr><td colspan="4" class="dim">No ' + esc(S.kind) + ' file in this run.</td></tr>') +
+    '</tbody></table></div>' + outFootHTML();
+}
+/* The footer is its own node so ticking one file does not redraw the table: a redraw would take the
+   focus off the checkbox just clicked and throw away the scroll position in a list of 900 files. */
+function outFootHTML() {
+  var j = S.out, chosen = chosenFiles();
+  var total = chosen.reduce(function (a, x) { return a + x.bytes; }, 0);
+  return '<div id="ofoot"><div class="actions">' +
+    '<button class="btn go" id="fget"' + (chosen.length && !S.fetching ? "" : " disabled") + '>' +
+    (S.fetching ? "Downloading..." : chosen.length
+      ? "Download " + chosen.length + " file" + (chosen.length === 1 ? "" : "s") + " (" + bytesText(total) + ")"
+      : "Download") + '</button>' +
+    '<span class="dim">Into <span class="mono">' + esc(j.local_dir || "outputs/" + j.run_id) + '</span> on this machine.</span></div>' +
+    (S.big ? '<div class="verdict ask"><b>' + esc(S.big.message) + '</b><span>' + esc(S.big.hint || "") +
+      '</span></div><div class="actions"><button class="btn" id="fbig">Download it anyway</button>' +
+      '<span class="dim">Nothing has been copied yet.</span></div>' : "") +
+    (S.fetched ? fetchedHTML(S.fetched) : "") + '</div>';
+}
+function renderFoot() {
+  var el = $("ofoot");
+  if (el) el.outerHTML = outFootHTML(); else renderOutputs();
+  var all = $("fall"), files = shownFiles();
+  if (all) all.checked = !!files.length && files.every(function (x) { return S.chosen[x.path]; });
+}
+function fetchedHTML(f) {
+  return '<div class="verdict ' + (f.failed.length ? "ask" : "go") + '" style="margin:12px 0 0"><b>' +
+    f.fetched.length + ' file' + (f.fetched.length === 1 ? "" : "s") + ' downloaded, ' + esc(bytesText(f.bytes)) +
+    (f.failed.length ? ', ' + f.failed.length + ' failed' : "") + '</b><span class="mono">' + esc(f.dir) + '</span>' +
+    (f.failed.length ? '<span>' + esc(f.failed.map(function (x) { return x.path + ": " + x.error; }).join("; ")) + '</span>' : "") +
+    '</div>' + (f.fetched.length ? '<p class="note">The Results tab reads these files from here, with no ' +
+      'further cluster call.</p>' : "");
+}
+function doFetch(allowBig) {
+  var r = selected(); if (!r || S.fetching) return;
+  var paths = chosenFiles().map(function (x) { return x.path; });
+  if (!paths.length) return;
+  S.fetching = true; S.big = null; renderOutputs();
+  var id = r.run_id;
+  call("/api/runs/" + encodeURIComponent(id) + "/fetch",
+       {method: "POST", body: {paths: paths, allow_big: allowBig ? "true" : "false"}})
+    .then(function (j) { S.fetched = j; S.met = null; showError(null); })
+    .catch(function (e) {
+      // "too big" is a question, not a failure: it comes back with the size and is answered in place.
+      if (e.code === "too_big") S.big = {message: e.message, hint: e.hint}; else showError(e);
+    })
+    .then(function () { S.fetching = false; if (S.sel === id && S.tab === "outputs") renderOutputs(); });
+}
+
+/* ---------- results: the numbers in what was downloaded ---------- */
+function cell(v) {
+  if (v == null) return '<td class="n dim">-</td>';
+  // Rounded, not fixed-width: toFixed would turn 1.00001 into "1." once trailing zeros are stripped.
+  if (typeof v === "number") return '<td class="n">' + String(Math.round(v * 1e4) / 1e4) + '</td>';
+  return '<td>' + esc(v) + '</td>';
+}
+function renderResults() {
+  var box = $("pane"), j = S.met; if (!box || !j) return;
+  if (!j.downloaded) {
+    box.innerHTML = '<p class="note">Nothing has been downloaded for this run yet. Pick files on the ' +
+      '<b>Outputs</b> tab; this tab reads them from this machine and never calls the cluster.</p>';
+    return;
+  }
+  var cols = j.columns || [], seqs = j.sequences || [], scored = j.scored || [];
+  var h = '<div class="obar"><b>' + seqs.length + ' sequence' + (seqs.length === 1 ? "" : "s") + '</b>' +
+    (scored.length ? '<span class="dim">' + scored.length + ' predicted structure' + (scored.length === 1 ? "" : "s") + ' scored</span>' : "") +
+    (j.tables && j.tables.length ? '<span class="dim">' + j.tables.length + ' table row' + (j.tables.length === 1 ? "" : "s") + '</span>' : "") +
+    (j.skipped ? '<span class="dim">' + j.skipped + ' file' + (j.skipped === 1 ? "" : "s") + ' not parsed</span>' : "") +
+    '<span class="dim mono">' + esc(j.dir || "") + '</span></div>';
+  if (seqs.length) {
+    h += '<div class="fscroll"><table class="ftab"><thead><tr>' +
+      cols.map(function (c) { return '<th class="' + (c === "name" ? "" : "n") + '">' + esc(c) + '</th>'; }).join("") +
+      '<th>sequence</th></tr></thead><tbody>' +
+      seqs.map(function (r) {
+        return '<tr' + (r.input ? ' class="inrow" title="the backbone\'s own sequence, what seq_recovery is measured against"' : "") + '>' +
+          cols.map(function (c) { return c === "name" ? '<td>' + esc(r.name) + (r.input ? ' <span class="flag">input</span>' : "") + '</td>' : cell(r[c]); }).join("") +
+          '<td class="seq">' + esc(r.sequence) + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+  }
+  if (scored.length) {
+    var sc = ["name", "iptm", "ptm", "ranking_score", "fraction_disordered", "has_clash"];
+    h += '<h3 style="margin:14px 0 6px">Predicted structures</h3><div class="fscroll"><table class="ftab"><thead><tr>' +
+      sc.map(function (c) { return '<th class="' + (c === "name" ? "" : "n") + '">' + esc(c) + '</th>'; }).join("") +
+      '</tr></thead><tbody>' + scored.map(function (r) {
+        return '<tr>' + sc.map(function (c) { return c === "name" ? '<td class="mono">' + esc(r.name) + '</td>' : cell(r[c]); }).join("") + '</tr>';
+      }).join("") + '</tbody></table></div>' +
+      '<p class="note">An <b class="mono">iptm</b> of "-" is a single chain, where ipTM is not defined. It is not a zero.</p>';
+  }
+  if (!seqs.length && !scored.length) {
+    h += '<p class="note">Nothing here carries numbers this page knows how to read. It parses ProteinMPNN ' +
+      'FASTA headers, AlphaFold3 and AlphaFast summary confidences, and small CSV tables. The files ' +
+      'themselves are in <span class="mono">' + esc(j.dir || "") + '</span>.</p>';
+  }
+  box.innerHTML = h;
+}
+function doCancel() {
+  var r = selected(); if (!r || S.cancelling) return;
+  S.cancelling = true; renderActions();
+  call("/api/runs/" + encodeURIComponent(r.run_id) + "/cancel", {method: "POST", body: {job_id: r.job_id}})
+    .then(function () { S.arm = false; showError(null); return loadRuns(true); })
+    .catch(showError)
+    // The drawer is redrawn once here, not on the arm click: the job's state really did change.
+    .then(function () { S.cancelling = false; renderDetail(); });
+}
+function doRerun() {
+  var r = selected(); if (!r) return;
+  call("/api/runs/" + encodeURIComponent(r.run_id) + "/rerun").then(function (j) {
+    if (!j.found) { showError({message: j.message, hint: j.hint}); return; }
+    var load = function () {
+      S.newTool = j.tool; S.values = j.params || {};
+      var ov = j.overrides || {};
+      S.run = {label: parseRun(r).label, cpu: ov._force_cpu ? "true" : "false"};
+      S.slurm = {};
+      ["partition", "gres", "time", "mem"].forEach(function (k) { if (ov[k]) S.slurm[k] = String(ov[k]); });
+      S.problems = []; S.preview = null; S.plan = null; S.voided = false; S.sent = null; S.confirmText = "";
+      S.hot = parseHot(S.values[roleField("hotspots")] || ""); S.vchain = ""; S.adv = false;
+      showError(null); setView("new"); renderPick(); renderForm(); renderViewer(); renderPreview();
+    };
+    // The form is built from the schema, so it has to be here before the values can be written in.
+    if (S.schema) load();
+    else call("/api/schema").then(function (s) { S.schema = s; load(); }).catch(showError);
+  }).catch(showError);
+}
+
+/* ---------- tools ----------
+   A tool that will not run is useless to a lab member until the page says what to do about it, so the
+   card leads with the advice the server computed (cause, action, who to ask) and keeps the raw paths
+   underneath for whoever is debugging. The sentences are never written here: plain/advice.py builds
+   them once, and the preflight shows the same ones. */
+var ORDER = ["backbone", "sequence", "structure", "optimize", "score", "analysis"];
+function mark(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }   /* escape FIRST, then mark up */
+/* A tool's access verdict, when health has not supplied one. `not checked` is deliberately NOT
+   `missing`: the kit's rule is that a check nobody made is unknown and never a verdict, and saying
+   `missing` here would be this page inventing one. */
+function toolStatus(wired) {
+  if (!wired) return "unwired";
+  return S.healthFailed ? "not checked" : "checking";
+}
+function statusClass(st) {
+  return st === "ok" ? "s-ok" : st === "blocked" ? "s-bad" : st === "missing" ? "s-pend" : "s-off";
+}
+function adviceHTML(a, st, probs, pick) {
+  if (!a) return "";
+  var alt = a.instead || [];
+  return '<div class="adv' + (st === "blocked" || st === "missing" ? " stop" : "") + '">' +
+    '<div class="why">' + esc(a.cause) + '</div>' +
+    '<div class="do">' + mark(a.action) + '</div>' +
+    (a.note ? '<div class="do">' + esc(a.note) + '</div>' : "") +
+    (alt.length ? '<div class="alt">Usable instead: ' + alt.map(function (n) {
+      return '<button data-' + pick + '="' + esc(n) + '">' + esc(n) + '</button>'; }).join(" ") + '</div>' : "") +
+    ((probs || []).length ? '<div class="where">' + probs.map(function (p) {
+      return esc(String(p.status).toLowerCase() + "  " + p.key + "  " + p.path); }).join("<br>") + '</div>'
+      : (a.path ? '<div class="where">' + esc(a.path) + '</div>' : "")) + '</div>';
+}
+function renderTools() {
+  if (!S.tools.length) return;
+  var h = S.health ? S.health.tools : {};
+  var groups = {};
+  S.tools.forEach(function (t) { (groups[t.category || "other"] = groups[t.category || "other"] || []).push(t); });
+  var cats = Object.keys(groups).sort(function (a, b) {
+    var i = ORDER.indexOf(a), j = ORDER.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || (a < b ? -1 : 1); });
+  $("groups").innerHTML = cats.map(function (c) {
+    return '<div class="group"><h3>' + esc(c) + '</h3><div class="tgrid">' + groups[c].map(function (t) {
+      var st = h[t.name] ? h[t.name].status : toolStatus(t.wired);
+      var cls = statusClass(st);
+      var open = S.open === t.name;
+      var probs = (h[t.name] && h[t.name].problems || []);
+      var more = open ? '<div class="more" onclick="event.stopPropagation()">' +
+        '<div>' + esc(t.summary) + '</div>' +
+        adviceHTML(h[t.name] && h[t.name].advice, st, probs, "alt") +
+        (!(h[t.name] && h[t.name].advice) && t.blocked      /* catalogue arrives before health, and health can fail */
+          ? '<div class="dim">Why it has no adapter: ' + esc(t.blocked) + '</div>' : "") +
+        (Object.keys(t.params).length ? '<dl>' + Object.keys(t.params).map(function (k) { return '<dt>' + esc(k) + '</dt><dd>' + esc(t.params[k]) + '</dd>'; }).join("") + '</dl>' : "") +
+        (t.outputs ? '<div class="dim">Outputs: ' + esc(t.outputs) + '</div>' : "") +
+        (t.notes ? '<div class="dim">' + esc(t.notes) + '</div>' : "") + '</div>' : "";
+      return '<div class="tool' + (open ? " full" : "") + '" role="button" tabindex="0" data-tool="' + esc(t.name) + '" aria-expanded="' + open + '">' +
+        '<div class="top"><span class="nm">' + esc(t.name) + '</span><span class="chip ' + cls + '">' + esc(st.replace("_", " ")) + '</span>' +
+        '<span class="tag">' + (t.gpu ? "GPU" : "CPU") + '</span></div>' + (open ? "" : '<div class="sum">' + esc(t.summary) + '</div>') + more + '</div>';
+    }).join("") + '</div></div>';
+  }).join("");
+  if (S.healthFailed) {
+    // The note explains what the chips mean, so when they mean "unknown" it has to say that too.
+    // It is the one place a reader is told the catalogue is still entirely usable: what each tool
+    // does, what it takes and what it would run do not depend on a health call at all.
+    $("toolsnote").textContent =
+      "Access was not tested: " + (S.healthFailed.message || "the health check did not answer") +
+      ". Every tool is still listed with what it does and what it takes; only the access chip is unknown.";
+  } else if (S.health) {
+    var n = {ok: 0, blocked: 0, missing: 0};
+    Object.keys(h).forEach(function (k) { if (n[h[k].status] !== undefined) n[h[k].status]++; });
+    $("toolsnote").textContent = "Tested for " + S.health.user + " on the cluster: " + n.ok + " ready, " + n.blocked + " blocked, " + n.missing +
+      " not installed. Blocked means the tool exists but this account cannot read or execute part of it. " +
+      "Open any tool that is not ready: it says why, and what to do about it.";
+  }
+}
+
+/* ---------- new run: picker, generated form, script preview ----------
+   Every field below is built from /api/schema. Validation is NOT duplicated here: the page sends the
+   parameter set to /api/preview and shows what the server says, so there is one validator and one set
+   of rules, and a stale page cannot disagree with them. */
+function schemaTools() {
+  var t = S.schema ? S.schema.tools : {};
+  return Object.keys(t).sort().map(function (k) { return {name: k, d: t[k]}; });
+}
+function accessChip(name) {
+  var h = S.health && S.health.tools ? S.health.tools[name] : null;
+  var st = h ? h.status : toolStatus(true);
+  return '<span class="chip ' + statusClass(st) + '">' + esc(st) + '</span>';
+}
+function renderPick() {
+  if (!S.schema) return;
+  var g = {};
+  schemaTools().forEach(function (x) { var c = x.d.category || "other"; (g[c] = g[c] || []).push(x); });
+  var cats = Object.keys(g).sort(function (a, b) {
+    var i = ORDER.indexOf(a), j = ORDER.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || (a < b ? -1 : 1); });
+  $("npick").innerHTML = cats.map(function (c) {
+    return '<h4 class="dim" style="grid-column:1/-1;margin:4px 0 0;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase">' + esc(c) + '</h4>' +
+      g[c].map(function (x) {
+        return '<button data-newtool="' + esc(x.name) + '" aria-pressed="' + (S.newTool === x.name) + '">' +
+          '<span class="nm">' + esc(x.name) + accessChip(x.name) + '<span class="flag">' + (x.d.gpu ? "GPU" : "CPU") + '</span></span>' +
+          '<span class="sum">' + esc(x.d.summary) + '</span></button>';
+      }).join("");
+  }).join("");
+}
+function fieldHTML(name, sp, val, probs, ns, tool) {
+  /* `ns` is the data attribute AND the id prefix: "p" for a tool's parameters, "b" for the brief,
+     "cs" for one stage of a chain, "cfg" for one config file's own fields, "set" for the shared
+     settings. Without it a second form on the same page would write into the first one's state,
+     because the input handler dispatches on exactly these attributes.
+
+     `tool` is optional and only used for a parameter that names a CONFIG file: a file whose content
+     is settings can be built on the Configs tab instead of being supplied as a path, and the button
+     that goes there has to carry which tool's file it is. */
+  ns = ns || "p";
+  /* `id` and `name` are ESCAPED at every attribute, without exception. Until the derived
+     config builder arrived, every field name came from this repo's own source and was trusted;
+     a derived name is a key out of a JSON file, which may come from a shared cluster directory
+     nobody here owns, and it lands in `id=` and `for=`. The page carries the session token, so
+     an injected handler could submit a job. `plain/configs.py` refuses such a key as well. */
+  var id = ns + "-" + name, bad = probs[name] ? " bad" : "", v = val == null ? "" : val;
+  var flags = (sp.required ? '<span class="req" title="required">*</span>' : "") +
+    (sp.one_of ? '<span class="flag" title="give exactly one of this group">one of</span>' : "") +
+    (sp.upload ? '<span class="flag" title="a path on THIS computer, copied into the run when you submit. A path that already starts at / on the cluster is passed through untouched.">local file</span>' : "") +
+    (sp.from_profile ? '<span class="flag" title="empty means the value in your profile">profile</span>' : "");
+  var ctl;
+  if (sp.type === "bool") {
+    ctl = '<span class="check"><input type="checkbox" id="' + esc(id) + '" data-' + ns + '="' + esc(name) + '"' +
+      (String(v || sp.default || "false") === "true" ? " checked" : "") + '><span class="hint">' +
+      (sp.default ? "default " + esc(sp.default) : "") + '</span></span>';
+  } else if (sp.type === "choice") {
+    ctl = '<select id="' + esc(id) + '" data-' + ns + '="' + esc(name) + '" class="' + bad + '">' +
+      (sp.required ? "" : '<option value=""></option>') +
+      sp.choices.map(function (c) {
+        return '<option' + (String(v || sp.default || "") === c ? " selected" : "") + '>' + esc(c) + '</option>';
+      }).join("") + '</select>';
+  } else if (sp.type === "int" || sp.type === "float") {
+    ctl = '<input type="number" id="' + esc(id) + '" data-' + ns + '="' + esc(name) + '" class="' + bad + '" value="' + esc(v) +
+      '" placeholder="' + esc(sp.default == null ? "" : sp.default) + '"' +
+      (sp.min != null ? ' min="' + esc(sp.min) + '"' : "") + (sp.max != null ? ' max="' + esc(sp.max) + '"' : "") +
+      (sp.step != null ? ' step="' + esc(sp.step) + '"' : (sp.type === "float" ? ' step="any"' : "")) + '>';
+  } else {
+    ctl = '<input type="text" id="' + esc(id) + '" data-' + ns + '="' + esc(name) + '" class="mono' + bad + '" value="' + esc(v) +
+      '" placeholder="' + esc(sp.placeholder || (sp.default == null ? "" : sp.default)) + '">';
+  }
+  if (sp.upload) {
+    /* The box stays: a cluster path still has to be typeable, and a path typed by hand must keep
+       working exactly as before. The buttons only fill it in. */
+    ctl += '<span class="pickrow">' +
+      '<button type="button" class="btn pick" data-pick="' + esc(id) + '">Choose file…</button>' +
+      /* Only a field that holds a STRUCTURE gets the accession box. A FASTA, an MSA cache or a
+         settings file has an accession too, in a sense, and fetching a PDB into one of them would
+         be a file of the wrong kind in a field that is only ever read as its own. */
+      (sp.role === "structure"
+        ? '<span class="fetchrow"><input type="text" class="mono acc" id="' + esc(id) + '-acc" data-acc="' +
+          esc(id) + '" placeholder="5DJT or P01375" spellcheck="false" autocomplete="off">' +
+          '<button type="button" class="btn" data-fetch="' + esc(id) + '">Fetch</button></span>'
+        : "") +
+      /* A file whose whole content is settings gets a third way in: build it from questions. Only
+         offered where the tool is known, because the Configs tab is opened on one exact file.
+         Once built, the path is offered directly, so the answer does not have to be copied by hand
+         between two tabs. */
+      (sp.builds && tool
+        ? '<button type="button" class="btn" data-build="' + esc(tool + "." + name) +
+          '" title="this file is settings: answer them on the Configs tab and the program writes it">' +
+          'Build it…</button>' +
+          (S.c.built[tool + "." + name]
+            ? '<button type="button" class="btn" data-usebuilt="' + esc(id) + '" data-builtkey="' +
+              esc(tool + "." + name) + '">Use the one you built</button>'
+            : "")
+        : "") +
+      '<input type="file" data-pickfor="' + esc(id) + '" hidden>' +
+      '<span class="hint pickmsg" data-pickmsg="' + esc(id) + '"></span></span>';
+    /* The other half of the same honesty: a config file this kit has no form for says so here,
+       rather than leaving the person to wonder why THIS file has no Build button. */
+    if (sp.no_form) ctl += '<span class="hint">No form for this one: ' + esc(sp.no_form) + '</span>';
+  }
+  var wide = (sp.type === "raw" || sp.type === "file" || sp.type === "dir") ? " wide" : "";
+  return '<div class="field' + wide + '"><label for="' + esc(id) + '">' + esc(name) + flags + '</label>' + ctl +
+    '<span class="hint">' + esc(sp.help) + '</span>' +
+    (probs[name] ? '<span class="hint" style="color:var(--bad)">' + esc(probs[name]) + '</span>' : "") + '</div>';
+}
+function runFieldsHTML() {
+  var rf = S.schema.run_fields, out = "";
+  out += '<div class="field"><label for="r-label">label</label><input type="text" id="r-label" data-r="label" class="mono" value="' +
+    esc(S.run.label) + '" placeholder="' + esc(rf.label.placeholder || "") + '"><span class="hint">' + esc(rf.label.help) + '</span></div>';
+  out += '<div class="field wide"><label>cpu</label><span class="check"><input type="checkbox" id="r-cpu" data-r="cpu"' +
+    (S.run.cpu === "true" ? " checked" : "") + '><span class="hint">' + esc(rf.cpu.help) + '</span></span></div>';
+  // The placeholder is what THIS profile would really give the job (cpu_slurm when cpu is ticked),
+  // not an example: a greyed value in a field flagged "profile" is read as the value in force.
+  var sd = (S.schema.slurm_defaults || {})[S.run.cpu === "true" ? "cpu" : "gpu"] || {};
+  ["partition", "gres", "time", "mem"].forEach(function (k) {
+    var dflt = sd[k] == null ? "" : String(sd[k]);
+    out += '<div class="field"><label for="s-' + k + '">' + k + '<span class="flag">profile</span></label>' +
+      '<input type="text" id="s-' + k + '" data-s="' + k + '" class="mono" value="' + esc(S.slurm[k] || "") +
+      '" placeholder="' + esc(dflt || (k === "gres" ? "no GPU" : "from your profile")) + '"></div>';
+  });
+  return out;
+}
+function renderForm() {
+  if (!S.newTool || !S.schema) { $("nform").innerHTML = ""; return; }
+  var d = S.schema.tools[S.newTool], ps = d.params, probs = {};
+  (S.problems || []).forEach(function (p) { if (p.param) probs[p.param] = p.message; });
+  var basic = [], adv = [];
+  Object.keys(ps).forEach(function (k) { (ps[k].tier === "advanced" ? adv : basic).push(k); });
+  var groups = d.one_of || {};
+  var gnote = Object.keys(groups).map(function (g) {
+    return "Give exactly one of " + groups[g].join(" or ") + ".";
+  }).join(" ");
+  // Said BEFORE the form, not after the preflight refuses it: filling in eight parameters for a tool
+  // this account cannot reach is work nobody gets back.
+  var acc = S.health && S.health.tools ? S.health.tools[S.newTool] : null;
+  var html = (acc && acc.advice
+    ? '<div class="card sec"><h3>' + esc(S.newTool) + " is " + esc(String(acc.status).replace("_", " ")) + '</h3>' +
+      adviceHTML(acc.advice, acc.status, acc.problems, "newtool") + '</div>' : "") +
+    '<div class="card sec"><h3>Parameters for ' + esc(S.newTool) + '</h3>' +
+    (gnote ? '<p class="note">' + esc(gnote) + '</p>' : "") +
+    '<div class="fields">' + basic.map(function (k) { return fieldHTML(k, ps[k], S.values[k], probs, "p", S.newTool); }).join("") + '</div>';
+  if (adv.length) {
+    html += '<div class="advbar"><label class="check"><input type="checkbox" id="advtoggle"' + (S.adv ? " checked" : "") +
+      '>Advanced parameters (' + adv.length + ')</label>' +
+      (S.adv ? '<div class="fields" style="margin-top:10px">' +
+        adv.map(function (k) { return fieldHTML(k, ps[k], S.values[k], probs, "p", S.newTool); }).join("") + '</div>' : "") + '</div>';
+  }
+  html += '</div><div class="card sec"><h3>The job</h3><div class="fields">' + runFieldsHTML() + '</div>' +
+    '<div class="actions"><button class="btn" id="nprevbtn">Show the script</button>' +
+    '<button class="btn go" id="nplanbtn"' + (S.planning ? " disabled" : "") + '>' +
+    (S.planning ? "Checking the cluster..." : "Check the cluster") + '</button>' +
+    '<span class="dim">Neither one creates, uploads or submits anything.</span></div></div>';
+  $("nform").innerHTML = html;
+}
+function bytesText(n) {
+  if (n == null) return "";
+  var u = ["B", "KB", "MB", "GB"], i = 0, v = Number(n);
+  while (v >= 1024 && i < 3) { v /= 1024; i++; }
+  return (i ? v.toFixed(1) : v.toFixed(0)) + " " + u[i];
+}
+function hoursText(h) {
+  if (h == null) return "unknown";
+  return h < 1 ? Math.round(h * 60) + " min" : (Math.round(h * 10) / 10) + " h";
+}
+function scriptCardHTML(j, heading, sfx) {
+  /* `sfx` keeps the ids unique when several scripts are on the page at once (one per chain stage).
+     Copy reads the <pre> it names, so it copies what is on the screen and not a cached object. */
+  var pid = "nscript" + (sfx || "");
+  return '<h3>' + esc(heading) + '</h3>' +
+    '<dl class="meta" style="padding:0 0 10px"><dt>Run id</dt><dd class="mono">' + esc(j.run_id) + '</dd>' +
+    '<dt>Run dir</dt><dd class="mono">' + esc(j.run_dir) + '</dd>' +
+    '<dt>Uploads</dt><dd>' + (j.uploads.length
+      ? '<ul class="ulist">' + j.uploads.map(function (u) {
+          return '<li><b class="mono">' + esc(u.param) + '</b><span class="mono dim">' + esc(u.local) + '</span>' +
+            (u.bytes != null ? '<span class="dim">' + esc(bytesText(u.bytes)) + '</span>' : "") + '</li>'; }).join("") + '</ul>'
+      : '<span class="dim">none; every path is already a cluster path</span>') + '</dd></dl>' +
+    '<pre class="out" id="' + pid + '" style="max-height:52vh">' + esc(j.script) + '</pre>' +
+    '<div class="actions"><button class="btn" data-copy="' + pid + '">Copy</button></div>';
+}
+function planHTML(p) { return planBodyHTML(p) + submitHTML(p); }
+function planBodyHTML(p, sfx) {
+  var fails = p.checks.filter(function (c) { return c.status === "fail"; }).length;
+  var warns = p.checks.filter(function (c) { return c.status === "warn"; }).length;
+  var unk = p.checks.filter(function (c) { return c.status === "unknown"; }).length;
+  var cls = fails ? "stop" : (warns || unk) ? "ask" : "go";
+  var head = fails ? fails + " check" + (fails > 1 ? "s" : "") + " failed: do not submit this"
+    : warns ? "Ready, with " + warns + " thing" + (warns > 1 ? "s" : "") + " to confirm"
+    : unk ? "Ready, but " + unk + " check" + (unk > 1 ? "s" : "") + " could not be made"
+    : "All checks passed";
+  var e = p.estimate || {}, h = e.history || {}, cap = p.capacity;
+  var est = e.gpu_hours ? hoursText(e.requested_hours) + " reserved on " + (e.gpu_count || 1) + " " +
+      esc(e.gpu_type || "gpu") + " (" + e.gpu_hours + " GPU-hours)"
+    : hoursText(e.requested_hours) + " reserved, no GPU";
+  var hist = h.n ? h.n + " earlier run" + (h.n > 1 ? "s" : "") + " of " + esc(p.tool) + " took " +
+      hoursText(h.median_hours) + " on average, longest " + hoursText(h.max_hours)
+    : "no finished run of " + esc(p.tool) + " in your history, so there is nothing to compare the reservation with";
+  return '<div class="verdict ' + cls + '"><b>' + esc(head) + '</b><span>' +
+      esc(p.confirm_required
+        ? "Submitting will ask you to confirm, because something here affects other people on the partition."
+        : "Nothing has been created, uploaded or submitted.") + '</span></div>' +
+    '<ul class="chks">' + p.checks.map(function (c) {
+      return '<li class="chk ' + esc(c.status) + '"><span class="v">' + esc(c.status) + '</span>' +
+        '<span class="l">' + esc(c.label) + '</span><span class="m">' + esc(c.message) + '</span>' +
+        (c.hint ? '<span class="h">' + esc(c.hint) + '</span>' : "") + '</li>';
+    }).join("") + '</ul>' +
+    '<dl class="meta" style="padding:12px 0 10px"><dt>Walltime</dt><dd>' + est + '</dd>' +
+    '<dt>History</dt><dd>' + hist + '</dd>' +
+    '<dt>Slurm</dt><dd class="mono">' + esc([p.slurm.partition, p.slurm.gres, p.slurm.mem,
+      p.slurm.cpus_per_task + " cpu", p.slurm.time].filter(Boolean).join("  ")) + '</dd>' +
+    (cap && cap.by_type ? '<dt>GPUs idle now</dt><dd><div class="caps">' +
+      Object.keys(cap.by_type).sort().map(function (t) {
+        var v = cap.by_type[t];
+        return '<span class="cap' + (t === cap.type ? " want" : v.idle ? " free" : "") + '">' +
+          esc(t) + " " + v.idle + "/" + v.total + '</span>';
+      }).join("") + '</div></dd>' : "") +
+    '<dt>Plan token</dt><dd class="mono dim">' + esc(String(p.plan_token).slice(0, 16)) + '...</dd></dl>' +
+    scriptCardHTML(p, "The script this plan describes", sfx);
+}
+function submitHTML(p) {
+  if (S.sent) {
+    return '<div class="verdict go" style="margin:14px 0 0"><b>' +
+      esc(S.sent.submitted ? "Queued as job " + S.sent.job_id : "Already queued as job " + S.sent.job_id) +
+      '</b><span>' + esc(S.sent.run_id) + '. Follow it on the Runs tab; the log appears once it starts.</span></div>';
+  }
+  if (!p.can_submit) {
+    /* Both are true in demo mode, but naming the wrong one sends somebody looking for a --read-only
+       flag they never passed. Same reasoning as the refusal the API returns. */
+    return '<p class="note" style="margin:12px 0 0">' + (S.demo
+      ? 'This is a demo: there is no cluster behind it, so nothing can be sent. The script above is ' +
+        'the real one, so you can copy it. Restart without <b>--demo</b> to use a cluster.'
+      : 'This console was started read-only, so it has no way to send a job. Copy the script above, ' +
+        'or restart it without --read-only.') + '</p>';
+  }
+  if (!p.ok) {
+    return '<p class="note" style="margin:12px 0 0">A check failed, so this cannot be sent. Fix what it reported ' +
+      'and check the cluster again.</p>';
+  }
+  var why = p.checks.filter(function (c) { return c.confirm; });
+  if (!why.length) {
+    return '<div class="actions"><button class="btn go" id="nsend"' + (S.sending ? " disabled" : "") + '>' +
+      (S.sending ? "Sending..." : "Send this job") + '</button>' +
+      '<span class="dim">Uploads the inputs, writes job.sbatch and runs sbatch.</span></div>';
+  }
+  // A typed confirmation, not a second button: the reasons are things that affect other people on a
+  // shared partition, and a button next to a button is clicked without being read.
+  var want = p.tool;
+  return '<div class="verdict ask" style="margin:14px 0 0"><b>Confirm before sending</b><span>' +
+    esc(why.map(function (c) { return c.label.toLowerCase() + ": " + c.message; }).join("; ")) + '</span></div>' +
+    '<div class="actions"><label class="dim" for="nconfirm">Type <b class="mono">' + esc(want) +
+    '</b> to confirm</label><input type="text" id="nconfirm" class="mono" autocomplete="off" ' +
+    'style="border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 10px;width:12ch" ' +
+    'value="' + esc(S.confirmText || "") + '">' +
+    '<button class="btn go" id="nsend"' + ((S.confirmText === want && !S.sending) ? "" : " disabled") + '>' +
+    (S.sending ? "Sending..." : "Send this job") + '</button></div>';
+}
+function doSubmit() {
+  if (!S.plan || S.sending) return;
+  S.sending = true; renderPreview();
+  call("/api/runs", {method: "POST", body: {plan_token: S.plan.plan_token, confirm: "true"}})
+    .then(function (j) { S.sent = j; showError(null); loadRuns(true); })
+    .catch(showError)
+    .then(function () { S.sending = false; renderPreview(); });
+}
+function renderPreview() {
+  var box = $("nprev"), j = S.preview, p = S.plan;
+  var general = (S.problems || []).filter(function (p2) { return !p2.param; });
+  var warn = (S.problems || []).filter(function (p2) { return p2.severity === "warning"; });
+  var list = general.concat(warn.filter(function (p2) { return general.indexOf(p2) < 0; }));
+  var any = p || j || list.length || S.voided;
+  $("nsplit").className = "nsplit" + (p || j ? " two" : "");
+  box.hidden = !any;
+  if (!any) { box.innerHTML = ""; return; }
+  box.className = "card sec";
+  box.innerHTML =
+    (S.voided && !p ? '<div class="verdict ask"><b>The form changed, so the plan was discarded</b>' +
+      '<span>A plan and its token describe one exact script. Check the cluster again when you are done editing.</span></div>' : "") +
+    (list.length ? '<ul class="probs">' + list.map(function (p2) {
+      return '<li class="prob ' + esc(p2.severity) + '">' + (p2.param ? '<b>' + esc(p2.param) + '</b> ' : "") + esc(p2.message) + '</li>';
+    }).join("") + '</ul>' : "") +
+    (p ? planHTML(p) : j ? scriptCardHTML(j, "The script this would send") +
+      '<p class="note" style="margin:12px 0 0">This is the script alone, rendered here with no cluster call at ' +
+      'all. "Check the cluster" adds the preconditions: access, inputs, space, GPUs.</p>' : "");
+}
+function doPreview() {
+  call("/api/preview", {method: "POST", body: {
+    tool: S.newTool, label: S.run.label, cpu: S.run.cpu, params: S.values, slurm: S.slurm}})
+    .then(function (j) {
+      S.problems = j.problems || [];
+      S.preview = j.ok ? j : null;
+      S.plan = null; S.voided = false; S.sent = null; S.confirmText = "";
+      showError(null); renderForm(); renderPreview();
+    }).catch(showError);
+}
+function doPlan() {
+  S.planning = true; renderForm();
+  call("/api/runs/plan", {method: "POST", body: {
+    tool: S.newTool, label: S.run.label, cpu: S.run.cpu, params: S.values, slurm: S.slurm}})
+    .then(function (j) {
+      S.problems = j.problems || [];
+      S.plan = j.checks ? j : null;
+      S.preview = null; S.voided = false; S.sent = null; S.confirmText = "";
+      showError(null);
+    }).catch(function (e) {
+      // A plan needs the cluster, so being unable to reach it is a normal outcome here, not a bug.
+      S.plan = null; showError(e);
+    }).then(function () { S.planning = false; renderForm(); renderPreview(); });
+}
+function pickTool(e) {
+  var b = e.target.closest("[data-newtool]"); if (!b) return;
+  S.newTool = b.dataset.newtool; S.values = {}; S.problems = []; S.preview = null; S.adv = false;
+  S.hot = []; S.vchain = ""; S.plan = null; S.voided = false; S.sent = null; S.confirmText = "";
+  renderPick(); renderForm(); renderViewer(); renderPreview();
+}
+
+/* ---------- structure viewer: pick hotspots off the target itself ----------
+   The residue numbers drawn here are the file's own, because that is what the adapter passes on.
+   Nothing is uploaded or renumbered to draw it: the server reads the file where it already is. */
+var MOL_SRC = ["vendor/3Dmol-min.js", "https://cdnjs.cloudflare.com/ajax/libs/3Dmol/2.4.2/3Dmol-min.js"];
+function loadMol() {
+  if (window.$3Dmol) return Promise.resolve(true);
+  if (S.molLoad) return S.molLoad;
+  S.molLoad = MOL_SRC.reduce(function (chain, src) {       // the vendored copy first, so it works offline
+    return chain.then(function (ok) {
+      if (ok) return true;
+      return new Promise(function (res) {
+        var s = document.createElement("script");
+        s.src = src; s.async = true;
+        s.onload = function () { res(!!window.$3Dmol); };
+        s.onerror = function () { res(false); };
+        document.head.appendChild(s);
+      });
+    });
+  }, Promise.resolve(false));
+  return S.molLoad;
+}
+/* The viewer serves two panels: the New run form, where the fields are ONE TOOL's parameters, and
+   the Pipeline tab's brief, where they are the four facts every generator needs. Everything else
+   about picking a hotspot off a structure is identical, so the difference is this object rather
+   than a second viewer. `box` is where it draws, and the element ids inside are the same in both,
+   which is what lets one set of handlers serve both. */
+function fieldsOf(decl, role) {
+  var hit = null;
+  Object.keys(decl || {}).forEach(function (k) { if (!hit && decl[k].role === role) hit = k; });
+  return hit;
+}
+function newCtx() {
+  return {
+    name: "new", box: "nview", prefix: "p-",
+    decl: function () {
+      return S.schema && S.newTool ? S.schema.tools[S.newTool].params : null;
+    },
+    get: function (n) { return S.values[n]; },
+    set: function (n, v) {
+      S.values[n] = v;
+      var el = $("p-" + n);                 // write straight into the input: a redraw loses focus
+      if (el) el.value = v;
+      else { S.adv = true; renderForm(); }  // an advanced field: open the fold, never write blind
+    }
+  };
+}
+function briefCtx() {
+  return {
+    name: "brief", box: "dview", prefix: "b-",
+    decl: function () { return S.d.fields || null; },
+    get: function (n) { return S.d.brief[n]; },
+    set: function (n, v) {
+      S.d.brief[n] = v;
+      var el = $("b-" + n);
+      if (el) el.value = v;
+      else { S.d.adv.brief = true; renderBrief(); }
+      // A brief that changed describes a different job, so the plan it produced is no longer the
+      // plan for it. Exactly what typing in the field does, because it is the same state.
+      voidChain(); renderChainPlan();
+    }
+  };
+}
+function roleField(role) {
+  var c = S.vctx || (S.vctx = newCtx());
+  return fieldsOf(c.decl(), role);
+}
+function fieldDecl(name) {
+  var d = (S.vctx || newCtx()).decl();
+  return (d && d[name]) || {};
+}
+function hotText() {
+  var f = roleField("hotspots"); if (!f) return "";
+  var body = S.hot.map(function (k) { var p = k.split(":"); return p[0] + p[1]; }).join(",");
+  // rfd1 spells it [A30,A33] and rfd4 spells it A56,A115. The schema says which; never guess.
+  // rfd1 spells it [A30,A33], rfd4 A56,A115, and the brief always bare: the declaration says
+  // which, and brief.apply is what re-spells it per tool.
+  return body && fieldDecl(f).syntax === "bracket" ? "[" + body + "]" : body;
+}
+function parseHot(text) {
+  return String(text || "").replace(/[\[\]\s]/g, "").split(",").filter(Boolean).map(function (t) {
+    var m = /^([^0-9]+)(-?\d+)$/.exec(t); return m ? m[1] + ":" + m[2] : null;
+  }).filter(Boolean);
+}
+function writeHot() {
+  var f = roleField("hotspots"); if (!f) return;
+  S.vctx.set(f, hotText());
+  renderChips();
+}
+function renderChips() {
+  var box = $("vchips"); if (!box) return;
+  box.innerHTML = S.hot.length
+    ? S.hot.map(function (k) { var p = k.split(":");
+        return '<button class="hchip" data-hot="' + esc(k) + '" title="click to remove">' + esc(p[0] + p[1]) + '</button>'; }).join("") +
+      '<span class="dim">click a chip to drop it</span>'
+    : '<span class="dim">no hotspot picked yet</span>';
+}
+/* A range is the other thing a structure answers: which stretch of the target to keep. rfd1 wants it
+   inside a contig, `[A1-100/0 60-80]`, where the second half is the binder length and has nothing to do
+   with the structure; rfd4 wants bare segments. Both are built here, each in its own spelling. */
+function rangeRoles() {
+  return {contigs: roleField("contigs"), segments: roleField("segments"),
+          resrange: roleField("resrange"), chain: roleField("chain"), chains: roleField("chains")};
+}
+function writeField(name, value) {
+  if (!name) return;
+  S.vctx.set(name, value);
+}
+function renderRange() {
+  var bar = $("vrange"); if (!bar) return;
+  var r = S.range, rr = rangeRoles(), n = r && r.b != null ? Math.abs(r.b - r.a) + 1 : 0;
+  var head = !r ? '<span class="dim">no range yet</span>'
+    : (r.b == null ? '<span class="dim">start <b class="mono">' + esc(r.chain + r.a) + '</b>, now click the other end</span>'
+       : '<b class="mono">' + esc(r.chain + Math.min(r.a, r.b) + "-" + Math.max(r.a, r.b)) + '</b> <span class="dim">' + n + ' residues</span>');
+  var btns = "";
+  if (r && r.b != null) {
+    if (rr.contigs) btns += '<label class="check">binder length <input type="text" id="vlen" class="mono" style="width:86px" value="' +
+      esc(S.vlen || "60-80") + '"></label><button class="btn" id="vcontig">Write ' + esc(rr.contigs) + '</button>';
+    if (rr.segments) btns += '<button class="btn" id="vseg">Add to ' + esc(rr.segments) + '</button>';
+    if (rr.resrange) btns += '<button class="btn" id="vres">Use as ' + esc(rr.resrange) + '</button>';
+    btns += '<button class="btn" id="vclear">Clear</button>';
+  }
+  bar.innerHTML = head + btns;
+}
+function rangeText() {
+  var r = S.range; return {chain: r.chain, a: Math.min(r.a, r.b), b: Math.max(r.a, r.b)};
+}
+function applyRange(what) {
+  var r = rangeText(), rr = rangeRoles();
+  if (what === "contig") {
+    var len = String(($("vlen") && $("vlen").value) || "60-80").trim();
+    if (!/^\d+(-\d+)?$/.test(len)) { vmsg('Binder length must be a number or a range, like 60-80.'); return; }
+    S.vlen = len;
+    writeField(rr.contigs, "[" + r.chain + r.a + "-" + r.b + "/0 " + len + "]");
+  } else if (what === "segment") {
+    var cur = String(S.vctx.get(rr.segments) || "").trim().replace(/,+$/, "");
+    var seg = r.chain + r.a + "-" + r.b;
+    var parts = cur ? cur.split(",").map(function (s) { return s.trim(); }).filter(Boolean) : [];
+    if (parts.indexOf(seg) < 0) parts.push(seg);
+    writeField(rr.segments, parts.join(","));
+  } else if (what === "residues") {
+    writeField(rr.resrange, r.a + "-" + r.b);
+    if (rr.chain) writeField(rr.chain, r.chain);
+  }
+}
+function vmsg(text) {
+  var m = $("vmsg"); if (!m) return;
+  m.hidden = !text; m.textContent = text || "";
+}
+function viewerShape() {
+  /* What the panel LOOKS like, which is the only thing worth rebuilding for: which panel it is,
+     and which fields a click can write into. Not the structure path: that changes what is drawn,
+     and drawing is what the Load button is for. */
+  var rr = rangeRoles();
+  return [S.vctx.name, roleField("structure") || "", roleField("hotspots") || "",
+          rr.contigs || "", rr.segments || "", rr.resrange || "", rr.chains || ""].join("|");
+}
+function renderViewer(ctx) {
+  S.vctx = ctx || newCtx();
+  var box = $(S.vctx.box), sf = roleField("structure");
+  if (!box) return;
+  var hf = roleField("hotspots"), rr = rangeRoles();
+  var wantsRange = !!(rr.contigs || rr.segments || rr.resrange);
+  var shape = viewerShape();
+  if (shape === S.vshape && box.innerHTML) {
+    // Same panel, same fields: keep the structure that is already on screen and only re-read the
+    // values. The Pipeline tab re-renders on every keystroke, and a viewer that reloaded the
+    // target each time would be one nobody uses.
+    S.hot = hf ? parseHot(S.vctx.get(hf)) : [];
+    renderChips(); renderRange(); styleStructure();
+    return;
+  }
+  S.vshape = shape;
+  S.viewer = null; S.struct = null; S.range = null;
+  if (!sf) { box.hidden = true; box.innerHTML = ""; return; }
+  S.hot = hf ? parseHot(S.vctx.get(hf)) : [];
+  S.pick = hf ? "hot" : (wantsRange ? "range" : "hot");
+  var what = [];
+  if (hf) what.push('a hotspot into <b class="mono">' + esc(hf) + '</b>');
+  if (rr.contigs) what.push('a chain range into <b class="mono">' + esc(rr.contigs) + '</b>');
+  else if (rr.segments) what.push('a kept segment into <b class="mono">' + esc(rr.segments) + '</b>');
+  else if (rr.resrange) what.push('a residue range into <b class="mono">' + esc(rr.resrange) + '</b>');
+  box.hidden = false;
+  box.className = "card sec";
+  box.innerHTML = '<h3>Structure</h3>' +
+    '<p class="note">' + (what.length
+      ? 'Click the structure to put ' + what.join(" or ") + ', always in the file\'s own numbering. Every field stays editable by hand, and the two directions stay in step.'
+      : (rr.chains
+         ? 'Pick a chain to see it on its own, then write it into <b class="mono">' + esc(rr.chains) + '</b>. Nothing else here changes the job.'
+         : 'A look at the input. This tool takes nothing picked off a structure, so nothing here changes the job.')) + '</p>' +
+    '<div class="vbar"><button class="btn" id="vload">Load structure</button>' +
+    '<select id="vchain" title="chain to show"><option value="">all chains</option></select>' +
+    '<label class="check"><input type="checkbox" id="vhet"> ligands and waters</label>' +
+    (rr.chains ? '<button class="btn" id="vchains" title="design a binder against the chain ' + esc(rr.chains) + '">Design this chain</button>' : "") +
+    '<span class="dim" id="vinfo"></span></div>' +
+    (hf && wantsRange ? '<div class="vbar"><span class="dim">a click adds</span>' +
+      '<label class="check"><input type="radio" name="vpick" value="hot" checked> hotspot</label>' +
+      '<label class="check"><input type="radio" name="vpick" value="range"> range (two clicks)</label></div>' : "") +
+    '<div class="vwrap" id="vwrap"><div class="vmsg" id="vmsg">Put a path in <b class="mono">' + esc(sf) +
+    '</b> and load it. A file on this machine and a path on the cluster both work.</div></div>' +
+    (hf ? '<div class="chips" id="vchips"></div>' : "") +
+    (wantsRange ? '<div class="chips" id="vrange"></div>' : "");
+  renderChips(); renderRange();
+  restoreStructure();
+}
+function loadStructure() {
+  var sf = roleField("structure"), path = String(S.vctx.get(sf) || "").trim();
+  if (!path) { vmsg("Fill in " + sf + " first."); return; }
+  vmsg("Reading " + path);
+  Promise.all([call("/api/structure?path=" + encodeURIComponent(path)), loadMol()]).then(function (a) {
+    if (!a[1]) {
+      vmsg("3Dmol.js could not be loaded, so there is nothing to draw. With no internet, put a copy at ui/static/vendor/3Dmol-min.js. The parameters and the script preview do not need it.");
+      return;
+    }
+    S.vmemo[path] = a[0];     // keyed by path: the same file in either panel, and in any tool
+    showStructure(a[0]);
+  }).catch(function (e) { vmsg(e && e.message ? e.message : String(e)); });
+}
+function showStructure(st, fromMemo) {
+  /* Everything that follows from having the file: the chain list, where it was read, the drawing.
+     Shared by a fresh read and by a rebuilt panel, so the two cannot drift apart. */
+  S.struct = st;
+  var sel = $("vchain");
+  if (!sel) return;                                    // the panel is gone (tab switched mid-read)
+  sel.innerHTML = '<option value="">all chains</option>' + st.chains.map(function (c) {
+    return '<option value="' + esc(c.id) + '">chain ' + esc(c.id) + ' (' + c.n_residues + ' residues, ' +
+      esc(c.first) + " to " + esc(c.last) + ')</option>'; }).join("");
+  sel.value = S.vchain || "";
+  $("vinfo").textContent = (st.source === "cluster" ? "read on the cluster" : "read on this machine") +
+    (fromMemo ? ", still in this page" : "");
+  drawStructure();
+}
+function restoreStructure() {
+  /* A rebuilt panel draws the file it already has rather than reading it again. Load structure
+     still re-reads every time it is pressed, which is how a changed file gets seen. */
+  var sf = roleField("structure");
+  if (!sf) return;
+  var path = String(S.vctx.get(sf) || "").trim();
+  if (path && S.vmemo[path]) showStructure(S.vmemo[path], true);
+}
+function drawStructure() {
+  if (!S.struct) return;
+  var wrap = $("vwrap");
+  [].slice.call(wrap.querySelectorAll("canvas,.mol-container")).forEach(function (n) { n.remove(); });
+  var bg = getComputedStyle(document.body).getPropertyValue("--panel").trim() || "white";
+  S.viewer = window.$3Dmol.createViewer(wrap, {backgroundColor: bg});
+  S.viewer.addModel(S.struct.text, S.struct.format === "cif" ? "cif" : "pdb");
+  S.viewer.setClickable({}, true, function (atom) {
+    if (!atom) return;
+    var ch = atom.chain || "_";
+    if (S.pick === "range") {
+      // first click opens a range, second closes it; a click in another chain starts over there
+      if (!S.range || S.range.b != null || S.range.chain !== ch) S.range = {chain: ch, a: atom.resi, b: null};
+      else S.range.b = atom.resi;
+      renderRange(); styleStructure();
+      return;
+    }
+    if (!roleField("hotspots")) return;
+    var key = ch + ":" + atom.resi, at = S.hot.indexOf(key);
+    if (at < 0) { S.hot.push(key); S.hot.sort(); } else { S.hot.splice(at, 1); }
+    writeHot(); styleStructure();
+  });
+  vmsg("");
+  styleStructure(true);
+}
+function styleStructure(zoom) {
+  var v = S.viewer; if (!v) return;
+  var only = S.vchain ? {chain: S.vchain} : {};
+  v.removeAllLabels();
+  v.setStyle({}, {});                                   // start from nothing, then add what is wanted
+  v.setStyle(Object.assign({hetflag: false}, only), {cartoon: {colorscheme: "chain", arrows: true}});
+  if ($("vhet") && $("vhet").checked) v.setStyle(Object.assign({hetflag: true}, only), {stick: {radius: 0.12}});
+  if (S.range) {
+    var lo = S.range.b == null ? S.range.a : Math.min(S.range.a, S.range.b);
+    var hi = S.range.b == null ? S.range.a : Math.max(S.range.a, S.range.b);
+    v.setStyle({chain: S.range.chain, resi: lo + "-" + hi}, {cartoon: {color: "orange"}});
+  }
+  S.hot.forEach(function (k) {
+    var p = k.split(":"), sel = {chain: p[0], resi: parseInt(p[1], 10)};
+    v.setStyle(sel, {cartoon: {color: "red"}, stick: {radius: 0.25, color: "red"}});
+    v.addLabel(p[0] + p[1], {position: resXyz(k), backgroundColor: "red", backgroundOpacity: 0.75,
+                             fontSize: 11, fontColor: "white", borderThickness: 0});
+  });
+  if (zoom) v.zoomTo(S.vchain ? only : {});
+  v.render();
+}
+function resXyz(key) {
+  var p = key.split(":"), hit = null;
+  (S.struct ? S.struct.residues : []).forEach(function (r) {
+    if (!hit && r.chain === p[0] && String(r.seq) === p[1]) hit = r; });
+  return hit ? {x: hit.xyz[0], y: hit.xyz[1], z: hit.xyz[2]} : {x: 0, y: 0, z: 0};
+}
+
+/* ---------- data flow ---------- */
+function renderQueue(q) {
+  var users = Object.keys(q.by_user || {}).length;
+  $("queue").innerHTML = '<b>' + esc(q.partition) + '</b> ' + q.running + ' running, ' + q.pending + ' pending' + (users ? ' <span class="dim">(' + users + (users === 1 ? " user" : " users") + ')</span>' : "");
+}
+function tickAge() { $("age").textContent = S.fetchedAt ? "updated " + Math.max(0, Math.round(Date.now() / 1000 - S.fetchedAt)) + " s ago" : ""; }
+function loadRuns(force) {
+  var go = force ? call("/api/refresh", {method: "POST"}) : Promise.resolve();
+  return go.then(function () {
+    return Promise.all([call("/api/runs?days=" + S.days + "&limit=500"), call("/api/queue")]);
+  }).then(function (a) {
+    S.runs = a[0].runs; S.fetchedAt = a[0].fetched_at; showError(null);
+    $("trunc").textContent = a[0].total > a[0].runs.length ? "showing the latest " + a[0].runs.length + " of " + a[0].total + " runs in this window" : "";
+    renderQueue(a[1]); renderRuns(); tickAge();
+    var r = selected(); if (r && S.view === "runs") { /* keep drawer, refresh state chip only when state changed */ }
+  }).catch(showError);
+}
+function loadHealth() {
+  if (S.health) return Promise.resolve(S.health);
+  // "not asked yet" and "asked and could not be answered" look identical in `S.health`, and the
+  // difference is the whole content of the chip: without this flag every wired tool says `checking`
+  // for ever, which is a spinner claiming work is in progress when nothing is. It happens over ssh
+  // too, whenever a health call fails mid-session, and it is why the catalogue in a page with no
+  // cluster behind it looked broken rather than unmeasured.
+  return call("/api/health").then(function (h) { S.health = h; return h; })
+    .catch(function (e) { S.healthFailed = e; throw e; });
+}
+/* Render WHETHER OR NOT health answered. Three call sites had `.then(render).catch(showError)`,
+   which renders on success and only reports on failure, so a failed health check left the previous
+   frame on screen: every chip still saying `checking`, for ever. The flag that says the check failed
+   is useless if nothing re-reads it. */
+function withHealth(render) {
+  return loadHealth().then(render).catch(function (e) { render(); showError(e); });
+}
+function setView(v) {
+  S.view = v;
+  ["runs", "new", "pipeline", "configs", "tools"].forEach(function (k) {
+    $("view-" + k).hidden = v !== k;
+    $("tab-" + k).setAttribute("aria-selected", v === k);
+  });
+  if (v === "tools" && !S.tools.length) {
+    call("/api/tools").then(function (t) { S.tools = t; renderTools(); });
+    withHealth(renderTools);
+  }
+  if (v === "pipeline") loadPipeline();
+  if (v === "configs") loadConfigs();
+  if (v === "new") {
+    // The two are asked for separately: arriving here from "Re-run" already has the schema, and a
+    // tool catalogue whose access chips all say "checking" for ever is what skipping this looked like.
+    if (!S.schema) call("/api/schema").then(function (s) { S.schema = s; renderPick(); renderForm(); renderViewer(); }).catch(showError);
+    if (!S.health) withHealth(renderPick);
+    // The FETCHES are conditional; the render is not, and that distinction is the whole bug this
+    // line fixes. The Design tab asks for the same schema, so after visiting it both conditions
+    // above were false, nothing drew the picker, and this tab sat on "Loading the tool catalogue"
+    // with every byte it needed already in memory. Rendering twice costs nothing; rendering zero
+    // times looks exactly like a server that never answered.
+    renderPick(); renderForm(); renderViewer();
+  }
+}
+
+/* ---------- the Design tab: one brief, a chain of stages, and the presets ----------
+   Three things live here, and all three are translations rather than new machinery:
+     * the brief is four facts about the binder, and every generator spells them differently. A wrong
+       spelling does not fail, it runs and ignores the field, which is why the notes below say in
+       words what was written where;
+     * a chain is a list of stages, each an ordinary plan with its own token, wired so that a stage
+       is handed what the stage before it produced (converted inside the job, visible in the script);
+     * a preset is a brief plus a chain, and it carries what the pipeline it is named after does and
+       this kit does not. That list is shown, not buried: a funnel that silently skips a filter is
+       not comparable with the pipeline it borrowed its name from. */
+function loadPipeline() {
+  if (!S.schema) call("/api/schema").then(function (x) { S.schema = x; renderPipeline(); }).catch(showError);
+  if (!S.health) withHealth(renderPipeline);
+  if (!S.d.fields) call("/api/brief").then(function (j) {
+    S.d.fields = j.fields; S.d.tools = j.tools; S.d.unsupported = j.unsupported; S.d.staging = j.staging;
+    renderPipeline();
+  }).catch(showError);
+  if (!S.d.presets) call("/api/presets").then(function (j) { S.d.presets = j.presets; renderPipeline(); }).catch(showError);
+  if (!S.d.links) call("/api/chain/links").then(function (j) { S.d.links = j; renderPipeline(); }).catch(showError);
+  if (!S.d.cat) call("/api/pipeline/catalogue").then(function (j) { S.d.cat = j; renderPipeline(); }).catch(showError);
+  renderPipeline();          /* same reason as the New run tab: cached data still has to be drawn */
+}
+function voidChain() {
+  /* Any edit discards the plan and every token in it, for the same reason as the New run tab: a plan
+     describes one exact script per stage, and sending a different one under a reviewed token is the
+     one thing the write path must never do. */
+  S.d.plan = null; S.d.voided = true; S.d.sent = null; S.d.confirmText = "";
+  /* And the package, for the same reason one step down. A package names the steps and the files of
+     one moment; one that survived an edit is a file saying one thing while the screen says another,
+     and it is the file that gets handed to somebody. */
+  S.d.pkg = null;
+}
+function dprob(param) {
+  var hit = (S.d.problems || []).filter(function (p2) { return p2.param === param; })[0];
+  return hit ? hit.message : null;
+}
+function presetsHTML() {
+  if (!S.d.presets) return '<h3>Start from</h3><div class="loading">Loading the presets</div>';
+  return '<h3>Start from</h3><div class="pick">' + S.d.presets.map(function (p2) {
+    var flow = p2.tools.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('<span class="arr">to</span>');
+    return '<button type="button" class="pcard" data-preset="' + esc(p2.name) + '"' +
+      (S.d.preset === p2.name ? ' aria-pressed="true"' : "") + (p2.available ? "" : ' disabled') + '>' +
+      '<span class="nm">' + esc(p2.title) + (p2.available ? "" : '<span class="flag">not in this kit</span>') + '</span>' +
+      (flow ? '<span class="flow">' + flow + '</span>' : "") +
+      '<span class="sum">' + esc(p2.available ? p2.summary : p2.reason) + '</span>' +
+      (p2.missing.length ? '<span class="miss">' + p2.missing.length + " thing" +
+        (p2.missing.length > 1 ? "s" : "") + " it does not do" + '</span>' : "") + '</button>';
+  }).join("") + '</div>' +
+  (S.d.preset ? presetGapsHTML() : '<p class="note" style="margin:12px 0 0">Or build a chain yourself ' +
+    'below. A preset only fills the fields in; everything stays editable.</p>');
+}
+function presetGapsHTML() {
+  var p2 = (S.d.presets || []).filter(function (x) { return x.name === S.d.preset; })[0];
+  if (!p2) return "";
+  return '<div class="verdict ask" style="margin:12px 0 0"><b>' + esc(p2.title) + '</b><span>' +
+    esc(p2.source) + '</span></div>' +
+    '<p class="note" style="margin:0 0 6px">What ' + esc(p2.title) + ' does NOT do here:</p>' +
+    '<ul class="gaps">' + p2.missing.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join("") + '</ul>';
+}
+function briefHTML() {
+  if (!S.d.fields) return '<h3>The binder</h3><div class="loading">Loading the brief</div>';
+  var f = S.d.fields, probs = {};
+  (S.d.problems || []).forEach(function (p2) { if (p2.param) probs[p2.param] = p2.message; });
+  var basic = [], adv = [];
+  Object.keys(f).forEach(function (k) { (f[k].tier === "advanced" ? adv : basic).push(k); });
+  var gen = S.d.stages.length ? S.d.stages[0].tool : "rfd3";
+  var cannot = Object.keys(S.d.unsupported || {});
+  return '<h3>The binder</h3>' +
+    '<p class="note">The same four facts every generator needs. Written once here, and translated ' +
+    'per tool: rfd1 wants <code>[A310-503/0 60-100]</code>, rfd4 wants the chain, the range and the ' +
+    'length apart, rfd3 wants a JSON spec, and bindcraft wants bare residue numbers with no chain ' +
+    'letter.</p>' +
+    '<div class="fields">' + basic.map(function (k) { return fieldHTML(k, f[k], S.d.brief[k], probs, "b"); }).join("") + '</div>' +
+    (adv.length ? '<div class="advbar"><label class="check"><input type="checkbox" id="dadvtoggle"' +
+      (S.d.adv.brief ? " checked" : "") + '>Advanced (' + adv.length + ')</label>' +
+      (S.d.adv.brief ? '<div class="fields" style="margin-top:10px">' +
+        adv.map(function (k) { return fieldHTML(k, f[k], S.d.brief[k], probs, "b"); }).join("") + '</div>' : "") + '</div>' : "") +
+    '<div class="actions"><label class="dim" for="dgen">Generator</label>' +
+    '<select id="dgen">' + S.d.tools.map(function (t) {
+      return '<option' + (t === gen ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>' +
+    '<button class="btn" id="dfill">Translate the brief into the first step</button></div>' +
+    (cannot.length ? '<p class="note" style="margin:12px 0 0">A brief cannot drive ' +
+      cannot.map(function (t) { return "<code>" + esc(t) + "</code>"; }).join(", ") +
+      '. Pick one on the Tools tab to read why, or set it up on the New run tab.</p>' : "") +
+    (S.d.notes.length ? '<ul class="notelist" style="margin-top:12px">' + S.d.notes.map(function (n) {
+      return '<li>' + (n.param ? '<b>' + esc(n.param) + '</b> ' : "") +
+        (n.tool ? '<b>' + esc(n.tool) + '</b> ' : "") + esc(n.why || n.message) + '</li>'; }).join("") + '</ul>' : "");
+}
+/* Parameters the BRIEF answers for this step, read off the composer's own notes.
+   `pipeline.build` writes the brief's hotspots, target_chain and target_range onto the backbone
+   gate, so they are typed once and reach both the generator and the filter that checks it. It does
+   that SERVER side, at build time, and the step's own value stays empty until then: so this tab drew
+   three empty boxes directly underneath a brief that already held the answers, and the honest thing
+   to do with an empty box is fill it in. Twice, in two spellings (`target_range` here is
+   `target_span` there), is how a gate ends up measuring something the generator was not aimed at.
+   A field listed here is shown as answered instead, with where the answer came from, and `Set it
+   here` copies the value into the step so it can be overridden deliberately rather than by
+   accident. */
+function briefedParams(i) {
+  var st = S.d.stages[i], out = {};
+  if (!st) return out;
+  /* The MAPPING, not the notes, because a value gets here two ways and only one leaves a note:
+     `build` notes what it filled, while a preset was already expanded through `build` before this
+     tab saw the steps, so by then the parameter is non-empty and nothing was noted. Keyed on the
+     value still matching the brief, so an override typed here differs and the box comes back by
+     itself. */
+  var map = (S.d.cat && S.d.cat.brief_to_param && S.d.cat.brief_to_param[st.tool]) || {};
+  var notes = {};
+  ((S.d.flow && S.d.flow.notes) || []).forEach(function (n) {
+    if (n.stage === i && n.param) notes[n.param] = n;
+  });
+  Object.keys(map).forEach(function (field) {
+    var param = map[field], want = S.d.brief[field];
+    if (want == null || want === "") return;
+    /* `Set it here` copies the brief's answer into the step, so the value then MATCHES and this
+       would hide the box again, one click from the person and back. The reveal is therefore its own
+       fact, not inferred from the value. */
+    if (S.d.unbrief[i + ":" + param]) return;
+    if (String(st.params[param] == null ? "" : st.params[param]) !== String(want)) return;
+    out[param] = {param: param, field: field, value: String(want),
+                  message: (notes[param] || {}).message || ""};
+  });
+  return out;
+}
+function stageParamNames(i) {
+  var st = S.d.stages[i];
+  if (!S.schema || !S.schema.tools[st.tool]) return {basic: [], adv: [], ps: {}, brief: {}};
+  var ps = S.schema.tools[st.tool].params, basic = [], adv = [], brf = briefedParams(i);
+  Object.keys(ps).forEach(function (k) {
+    if (st.wired && st.wired.param === k) return;      /* filled by the stage before it */
+    if (brf[k]) return;                                /* answered by the brief, said below instead */
+    (ps[k].tier === "advanced" ? adv : basic).push(k);
+  });
+  return {basic: basic, adv: adv, ps: ps, brief: brf};
+}
+function briefedHTML(i, brf) {
+  var names = Object.keys(brf);
+  if (!names.length) return "";
+  return '<p class="wired">' + names.map(function (k) {
+    return 'Its <b>' + esc(k) + '</b> is ' + (brf[k].value === "" ? "left empty" :
+      '<code>' + esc(brf[k].value) + '</code>') + ', from the brief\'s <b>' + esc(brf[k].field) +
+      '</b> <button class="btn" data-unbrief="' + i + ':' + esc(k) + '">Set it here</button>';
+  }).join("<br>") + '</p>';
+}
+function stageHTML(i) {
+  var st = S.d.stages[i], n = stageParamNames(i), probs = {};
+  var acc = S.health && S.health.tools ? S.health.tools[st.tool] : null;
+  var bad = acc && acc.status !== "ok";
+  var opts = "";
+  for (var j = 0; j < i; j++) {
+    var ok = S.d.links && (S.d.links.followers[S.d.stages[j].tool] || []).indexOf(st.tool) >= 0;
+    if (!ok) continue;
+    opts += '<option value="' + j + '"' + (st.after === j ? " selected" : "") + '>stage ' + (j + 1) +
+      " (" + esc(S.d.stages[j].tool) + ")</option>";
+  }
+  var alt = (S.d.flow && S.d.flow.alternatives && S.d.flow.alternatives[i]) || null;
+  var swap = alt && alt.can.length
+    ? '<select data-swap="' + i + '"><option value="">swap for...</option>' +
+      alt.can.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join("") +
+      '</select>' : "";
+  return '<div class="stage' + (bad ? " off" : "") + '" data-step="' + i + '"' +
+    (S.d.sel === i ? ' style="border-color:var(--accent)"' : "") + '>' +
+    '<div class="shead"><span class="num">step ' + (i + 1) + '</span><span class="nm">' + esc(st.tool) + '</span>' +
+    (st.label ? '<span class="tag">' + esc(st.label) + '</span>' : "") +
+    (bad ? '<span class="flag" title="' + esc((acc.problems || []).join("; ")) + '">' +
+      esc(String(acc.status).replace("_", " ")) + '</span>' : "") +
+    '<span class="grow"></span>' +
+    (i > 0 && !st.root && !Array.isArray(st.after)
+      ? '<span class="dim">input from</span><select data-after="' + i + '">' + opts + '</select>' : "") +
+    (Array.isArray(st.after)
+      ? '<span class="dim">compares steps ' + st.after.map(function (a) { return a + 1; }).join(" and ") +
+        '</span>' : "") +
+    (st.root ? '<span class="dim">reads a directory that already exists</span>' : "") +
+    swap + '<button class="btn" data-dropstage="' + i + '">Remove</button></div>' +
+    (st.wired ? '<p class="wired">Its <b>' + esc(st.wired.param) + '</b> is filled by the chain: ' +
+      esc(st.wired.note) + '.</p>' : "") +
+    briefedHTML(i, n.brief) +
+    '<div class="fields">' + n.basic.map(function (k) {
+      return fieldHTML(k, n.ps[k], st.params[k], probs, "cs" + i, st.tool); }).join("") + '</div>' +
+    (n.adv.length ? '<div class="advbar"><label class="check"><input type="checkbox" data-sadv="' + i + '"' +
+      (S.d.adv[i] ? " checked" : "") + '>Advanced (' + n.adv.length + ')</label>' +
+      (S.d.adv[i] ? '<div class="fields" style="margin-top:10px">' + n.adv.map(function (k) {
+        return fieldHTML(k, n.ps[k], st.params[k], probs, "cs" + i, st.tool); }).join("") + '</div>' : "") + '</div>' : "") +
+    '</div>';
+}
+function addStageHTML() {
+  /* The add row and the plan button are separate on purpose: a chain whose last tool has no
+     follower (esmfold2 is one) still has to be checkable, and the first version of this hid the
+     "Check the cluster" button along with the row. */
+  if (!S.d.links) return "";
+  var last = S.d.stages.length ? S.d.stages[S.d.stages.length - 1].tool : null;
+  var can = last ? (S.d.links.followers[last] || []) : S.d.tools;
+  var why = last ? (S.d.links.why_not || []).filter(function (w) { return w.from === last; }) : [];
+  var row = can.length
+    ? '<div class="actions"><label class="dim" for="dadd">Add a step</label>' +
+      '<select id="dadd">' + can.map(function (t) { return '<option>' + esc(t) + '</option>'; }).join("") + '</select>' +
+      '<button class="btn" id="daddbtn">Add</button></div>'
+    : '<p class="note" style="margin-top:10px">Nothing in this kit can take over from <code>' +
+      esc(last) + '</code>, so this is the last step.</p>';
+  return row +
+    (why.length ? '<p class="note" style="margin-top:10px">Not offered after <code>' + esc(last) + '</code>: ' +
+      why.map(function (w) { return "<b>" + esc(w.to) + "</b> " + esc(w.message); }).join(" ") + '</p>' : "");
+}
+function planButtonHTML() {
+  if (!S.d.stages.length) return "";
+  return '<div class="actions"><button class="btn go" id="dplanbtn"' + (S.d.planning ? " disabled" : "") +
+    '>' + (S.d.planning ? "Checking..." : "Check the scripts and the cluster") + '</button>' +
+    '<button class="btn" id="dpkgbtn"' + (S.d.packing ? " disabled" : "") + '>' +
+    (S.d.packing ? "Writing..." : "Download the run package") + '</button>' +
+    '<span class="dim">' + (S.staticMode
+      ? 'Checking needs the cluster, which this page cannot reach. The package is what it can do: ' +
+        'the steps and every file they name, as one zip, for a machine that has the key.'
+      : 'Translates the brief into every step, then checks each one against the cluster and shows ' +
+        'the exact script. Nothing is created, uploaded or submitted.') + '</span></div>' +
+    packageHTML();
+}
+function packageHTML() {
+  /* The handover, and the sentence under it is the part that matters.
+
+     A package says WHAT to run. It cannot say that running it is safe, because a plan_token is the
+     sha256 of the rendered script and a plan is the answer to questions only an ssh round trip can
+     answer. So it is a request, and the kit on the other side plans it, shows the scripts and asks
+     before anything is sent. Saying that here, rather than only in the docs, is deliberate: this
+     button is the one place somebody is about to hand a run to another machine. */
+  var k = S.d.pkg;
+  if (!k) return "";
+  if (k.error) return '<p class="note bad">' + esc(k.error) + '</p>';
+  return '<div class="card sec" style="margin-top:12px"><h4>' + esc(k.name) + '</h4>' +
+    '<p class="note">' + (k.saved
+      ? 'Saved by the browser, wherever your downloads go.'
+      : 'Written to <code>' + esc(k.path) + '</code> on this machine.') +
+    ' ' + k.bytes + ' bytes, ' + (k.stages || []).length + ' step(s): <code>' +
+    esc((k.stages || []).join(" -> ")) + '</code></p>' +
+    '<p class="note">On the machine that has the ssh key:</p>' +
+    '<pre class="out" data-copy="pkgcmd">python launch.py package ' + esc(k.name) + '</pre>' +
+    '<p class="note">That unpacks it, plans every step against the cluster and prints the exact ' +
+    'scripts. It submits nothing until you add <code>--submit --yes</code>. The package carries no ' +
+    'plan, no run id and nobody\'s NetID, so whoever runs it runs it as themselves.</p></div>';
+}
+function doPackage() {
+  if (S.d.packing) return;
+  S.d.packing = true; S.d.pkg = null; renderPipeline();
+  call("/api/package/build", {method: "POST", body: {
+      brief: S.d.brief, steps: stepsBody(), label: S.d.preset || ""}})
+    .then(function (j) {
+      if (!j.ok) {
+        S.d.problems = j.problems || []; S.d.notes = j.notes || [];
+        S.d.pkg = {error: "The pipeline has to build before it can be packaged. See the problems above."};
+        return null;
+      }
+      S.d.pkg = {name: j.name, path: j.path, bytes: j.bytes, stages: j.stages, saved: false};
+      /* Two front ends, one route, and the difference is only what happens to the bytes.
+         In the browser the file is inside Pyodide, so the bridge hands it to a download. In the
+         console it was written to this machine's own uploads/ already, which is better than a
+         download: it is where you can see it. */
+      if (window.plainSaveFile) return window.plainSaveFile(j.path, j.name).then(function () {
+        S.d.pkg.saved = true;
+      });
+      return null;
+    })
+    .catch(function (e) { S.d.pkg = {error: String((e && e.message) || e)}; })
+    .then(function () { S.d.packing = false; renderPipeline(); });
+}
+function stagesHTML() {
+  if (!S.d.stages.length) {
+    return '<h3>Steps</h3><p class="note">Pick a preset, or translate the brief into a first step. ' +
+      'Then add the steps that follow it.</p>' + addStageHTML();
+  }
+  return '<h3>Steps</h3><p class="note" style="margin:0 0 12px">One job each, in this order. A ' +
+    'filter re-run with a different threshold costs one CPU job and leaves the generation alone.</p>' +
+    S.d.stages.map(function (_, i) { return stageHTML(i); }).join("") + addStageHTML() + planButtonHTML();
+}
+/* ---------- the pipeline: roles, filters, and the flowchart ----------
+   The server owns no pipeline. This list of steps is the pipeline, and every answer about it is
+   recomputed from the list by `/api/pipeline/flow`: what each step does, what joins it to its
+   neighbours, what else could do its job, and what could be inserted in each gap. That is why
+   swapping a module is an ordinary edit here rather than a state transition somebody has to keep in
+   step: nothing is remembered that could disagree with the list. */
+function stepsBody() {
+  return S.d.stages.map(function (st) {
+    return {tool: st.tool, params: st.params, after: st.after,
+            root: !!st.root, label: st.label || ""};
+  });
+}
+function refreshFlow() {
+  /* Called after every edit, including a keystroke in a parameter, because a step's one-line
+     description is built from its own parameters. The route reaches nothing, so this costs nothing
+     but a local round trip. */
+  var seq = ++S.d.flowSeq;
+  call("/api/pipeline/flow", {method: "POST", body: {brief: S.d.brief, steps: stepsBody()}})
+    .then(function (j) {
+      if (seq !== S.d.flowSeq) return;         /* a later edit already asked; this answer is stale */
+      S.d.flow = j; wireFromFlow(); renderPipeline();
+    }).catch(showError);
+}
+function wireFromFlow() {
+  /* What the chain will fill in, per step, taken from the edges the server computed rather than
+     worked out again here. Two copies of this rule is one copy too many: the form would stop
+     offering a field the chain had stopped filling, or keep offering one it had started to. */
+  var edges = (S.d.flow && S.d.flow.edges) || [];
+  S.d.stages.forEach(function (st, i) {
+    var e = edges.filter(function (x) { return x.to === i; })[0];
+    st.wired = e ? {param: e.param, note: e.note} : null;
+  });
+}
+function reindexAfter(delta, at) {
+  /* An explicit parent is an index into this list, so inserting or removing a step moves it. The
+     dual-target pipeline is built on explicit parents (its second predictor reads the sequences, not
+     the first prediction), so losing them silently would turn it into a linear chain that asked the
+     first question twice. */
+  S.d.stages.forEach(function (st) {
+    if (st.after == null) return;
+    var shift = function (a) { return a >= at ? a + delta : a; };
+    if (Array.isArray(st.after)) { st.after = st.after.map(shift); return; }
+    st.after = shift(st.after);
+  });
+}
+function insertStep(pos, tool) {
+  S.d.stepNotes = [];                 /* they explained the pipeline as it was a moment ago */
+  S.d.unbrief = {};                   /* and so did the reveals: they are keyed by step index */
+  reindexAfter(1, pos);
+  S.d.stages.splice(pos, 0, {tool: tool, params: {}, after: null});
+  S.d.sel = pos;
+  voidChain(); refreshFlow();
+}
+function removeStep(i) {
+  S.d.stages.forEach(function (st) {
+    if (st.after == null) return;
+    if (Array.isArray(st.after)) {
+      st.after = st.after.filter(function (a) { return a !== i; }).map(function (a) { return a > i ? a - 1 : a; });
+      if (!st.after.length) st.after = null;
+      return;
+    }
+    if (st.after === i) st.after = null;             /* it follows whatever is now before it */
+    else if (st.after > i) st.after -= 1;
+  });
+  S.d.stages.splice(i, 1);
+  S.d.unbrief = {};                   /* keyed by step index, so a removal invalidates all of them */
+  if (S.d.sel >= S.d.stages.length) S.d.sel = null;
+  voidChain(); refreshFlow();
+}
+function swapTool(i, tool) {
+  S.d.stepNotes = [];
+  /* A different tool means different parameters, so the old ones go: keeping the ones whose names
+     happen to match is how a value set for RFD3 would end up meaning something else to RFD4. The
+     brief is re-translated instead, which is where those values came from. */
+  S.d.stages[i] = {tool: tool, params: {}, after: S.d.stages[i].after,
+                   root: S.d.stages[i].root, label: S.d.stages[i].label};
+  S.d.sel = i; S.d.preset = null; voidChain();
+  if (i === 0 && (S.d.tools || []).indexOf(tool) >= 0) { fillFromBrief(tool); return; }
+  refreshFlow();
+}
+function slotInsertPos(role) {
+  /* Where a role that is missing belongs: in the order of the three roles, after the last step that
+     comes before it. Derived from the order, not from a table, so the answer cannot disagree with
+     the rows the person is looking at. */
+  var order = (S.d.cat ? S.d.cat.roles.map(function (r) { return r.role; }) : []);
+  var mine = order.indexOf(role), pos = 0;
+  S.d.stages.forEach(function (st, i) {
+    var r = roleOfTool(st.tool);
+    var k = order.indexOf(r);
+    if (r === "filter" || (k >= 0 && k <= mine)) pos = i + 1;
+  });
+  return pos;
+}
+function roleOfTool(tool) {
+  var c = S.d.cat;
+  if (!c) return "";
+  if (c.filters.filter(function (f) { return f.name === tool; }).length) return "filter";
+  var hit = c.roles.filter(function (r) {
+    return r.tools.filter(function (t) { return t.name === tool; }).length; })[0];
+  return hit ? hit.role : "";
+}
+function slotsHTML() {
+  /* The three steps every funnel in this lab has, and what is filling each one. A role with nothing
+     in it says so: an empty sequence-design row is the difference between a funnel and a pile of
+     backbones, and it should not have to be inferred from the step list. */
+  var c = S.d.cat;
+  if (!c) return '<div class="loading">Loading the catalogue</div>';
+  var h = (S.health && S.health.tools) || {};
+  return '<div class="slots">' + c.roles.map(function (r) {
+    var idx = -1;
+    S.d.stages.forEach(function (st, i) { if (idx < 0 && roleOfTool(st.tool) === r.role) idx = i; });
+    var alt = (idx >= 0 && S.d.flow && S.d.flow.alternatives[idx]) ? S.d.flow.alternatives[idx] : null;
+    var offer = idx >= 0 ? [S.d.stages[idx].tool].concat((alt && alt.can) || [])
+                         : r.tools.map(function (t) { return t.name; });
+    var refused = {};
+    ((alt && alt.cannot) || []).forEach(function (x) { refused[x.tool] = x.why; });
+    var pills = offer.filter(function (t, i2) { return offer.indexOf(t) === i2; }).map(function (t) {
+      var acc = h[t], off = acc && acc.status !== "ok";
+      var title = off ? (acc.status + ": " + (acc.problems || []).join("; ")) : ((c.roles, ""));
+      return '<button type="button" data-slot="' + esc(r.role) + '" data-slottool="' + esc(t) + '"' +
+        (idx >= 0 && S.d.stages[idx].tool === t ? ' aria-pressed="true"' : "") +
+        (title ? ' title="' + esc(title) + '"' : "") + '>' + esc(t) + (off ? " (!)" : "") + '</button>';
+    }).join("");
+    var no = Object.keys(refused).map(function (t) {
+      return '<button type="button" disabled title="' + esc(refused[t]) + '">' + esc(t) + '</button>'; }).join("");
+    return '<div class="slot"><span class="t">' + esc(r.title) + '</span>' +
+      '<span><span class="pick2">' + pills + no + '</span>' +
+      (idx < 0 ? '<span class="does" style="color:var(--pend)">nothing does this yet</span>'
+               : '<span class="does">' + esc(r.why) + '</span>') + '</span></div>';
+  }).join("") + '</div>';
+}
+function flowChartHTML() {
+  var f = S.d.flow;
+  if (!S.d.stages.length) return "";
+  if (!f || !f.nodes.length) return '<div class="loading">Working out the wiring</div>';
+  var out = [];
+  for (var i = 0; i < f.nodes.length; i++) {
+    out.push(gapHTML(i));
+    var n = f.nodes[i], bad = (f.problems || []).filter(function (p2) { return p2.stage === i; });
+    out.push('<button type="button" class="fnode' + (n.drops ? " drop" : "") + (bad.length ? " bad" : "") +
+      '" data-node="' + i + '"' + (S.d.sel === i ? ' aria-pressed="true"' : "") +
+      (bad.length ? ' title="' + esc(bad.map(function (p2) { return p2.message; }).join(" ")) + '"' : "") + '>' +
+      '<span class="role">' + esc(n.role === "filter" ? "filter" : n.role) + '</span>' +
+      '<span><b class="nm">' + esc(n.tool) + '</b>' + (n.label ? ' <span class="dim">' + esc(n.label) + '</span>' : "") +
+      (n.root ? ' <span class="flag">reads an existing directory</span>' : "") +
+      '<span class="does">' + esc(n.does || n.summary) + '</span></span>' +
+      '<span class="side"><span class="dim">step ' + (i + 1) + '</span>' +
+      (n.gpu ? '<span class="tag" title="this step asks for a GPU">GPU</span>'
+             : '<span class="tag" title="this step runs on a CPU node">CPU</span>') + '</span></button>');
+    var edges = (f.edges || []).filter(function (e) { return e.to === i + 1; });
+    if (i + 1 < f.nodes.length) {
+      // A dashed bar when the step below does not read the step above it. That is the dual-target
+      // shape: both predictors read the sequences, so drawing a solid line down the list would
+      // claim the second one folds the first one's predictions.
+      var fan = edges.length && edges.filter(function (e) { return e.from === i; }).length === 0;
+      out.push('<div class="fedge"><span class="bar' + (fan ? " fan" : "") + '"></span><span>' +
+        (edges.length ? edges.map(function (e) {
+          return "fills <code>" + esc(e.param) + "</code> from step " + (e.from + 1) + ": " + esc(e.note) +
+            (e.needs_push ? " (needs <code>launch.py push</code>)" : ""); }).join(" and ")
+         : '<span style="color:var(--bad)">nothing joins these two</span>') + '</span></div>');
+    }
+  }
+  out.push(gapHTML(f.nodes.length));
+  return '<div class="fchart">' + out.join("") + '</div>';
+}
+function gapHTML(pos) {
+  /* What may be inserted here, and nothing else. A position that is not offered has a reason, shown
+     on the disabled pill, because "not offered" and "offered and quietly does nothing" look the same
+     from a form and only one of them is safe. */
+  var ins = S.d.flow && S.d.flow.inserts ? S.d.flow.inserts[pos] : null;
+  if (!ins) return "";
+  var fil = (S.d.cat ? S.d.cat.filters.map(function (x) { return x.name; }) : []);
+  var can = ins.can.filter(function (t) { return fil.indexOf(t) >= 0; });
+  var no = ins.cannot.filter(function (x) { return fil.indexOf(x.tool) >= 0; });
+  if (!can.length && !no.length) return "";
+  return '<div class="fgap">' + can.map(function (t) {
+      return '<button type="button" class="ins" data-ins="' + pos + '" data-instool="' + esc(t) +
+        '">+ ' + esc(t) + '</button>'; }).join("") +
+    no.map(function (x) {
+      return '<button type="button" class="ins" disabled title="' + esc(x.why) + '">+ ' +
+        esc(x.tool) + '</button>'; }).join("") + '</div>';
+}
+function flowHTML() {
+  var notes = (S.d.stepNotes || []).concat((S.d.flow && S.d.flow.notes) || []);
+  var probs = (S.d.flow && S.d.flow.problems) || [];
+  return '<h3>The pipeline</h3>' + slotsHTML() +
+    (S.d.stages.length ? flowChartHTML()
+     : '<p class="note">Pick a preset above, or translate the brief into a first step. Then the ' +
+       'filters that can go between any two steps are offered in the gaps.</p>') +
+    (probs.length ? '<ul class="probs" style="margin-top:10px">' + probs.map(function (p2) {
+      return '<li class="prob ' + esc(p2.severity) + '">' + esc(p2.message) + '</li>'; }).join("") + '</ul>' : "") +
+    (notes.length ? '<ul class="notelist" style="margin-top:12px">' + notes.map(function (n) {
+      return '<li>' + (n.tool ? '<b>' + esc(n.tool) + '</b> ' : "") +
+        (n.param ? '<b>' + esc(n.param) + '</b> ' : "") + esc(n.message) + '</li>'; }).join("") + '</ul>' : "");
+}
+function renderBrief() {
+  $("dbrief").innerHTML = briefHTML();
+  // The brief is where hotspots are written ONCE for every generator, so it is where picking them
+  // off the structure belongs. Same viewer, pointed at the brief's fields.
+  renderViewer(briefCtx());
+}
+function renderPipeline() {
+  $("dpresets").innerHTML = presetsHTML();
+  renderBrief();
+  $("dflow").innerHTML = flowHTML();
+  $("dstages").innerHTML = stagesHTML();
+  renderChainPlan();
+}
+function chainSubmitHTML(c) {
+  if (S.d.sent) {
+    var q = S.d.sent.queued || [];
+    return '<div class="verdict go" style="margin:14px 0 0"><b>Queued ' + q.length + ' stage' +
+      (q.length > 1 ? "s" : "") + '</b><span>' + esc(q.map(function (x) {
+        return x.tool + " as job " + x.job_id; }).join(", ")) +
+      '. Each one waits for the stage before it, so a stage whose input never arrived will not start. ' +
+      'Follow them on the Runs tab.</span></div>';
+  }
+  if (!c.can_submit) {
+    return '<p class="note" style="margin:12px 0 0">' + (S.demo
+      ? 'This is a demo: there is no cluster behind it, so nothing can be sent. Every script above is ' +
+        'the real one. Restart without <b>--demo</b> to use a cluster.'
+      : 'This console was started read-only, so it has no way to send a job. Copy the scripts above, ' +
+        'or restart it without --read-only.') + '</p>';
+  }
+  if (!c.ok) {
+    return '<p class="note" style="margin:12px 0 0">A check failed, so nothing can be sent. A chain is ' +
+      'all or nothing here: the stages are queued in order, and a stage queued before a later one is ' +
+      'refused would already be waiting in the queue.</p>';
+  }
+  var need = c.confirm_required;
+  var warn = '<p class="note" style="margin:12px 0 0">Sending queues ' + c.stages.length +
+    ' jobs, each waiting for the one before it (<code>--dependency=afterok</code>). They can be ' +
+    'cancelled from the Runs tab.</p>';
+  if (!need) {
+    return warn + '<div class="actions"><button class="btn go" id="dsend"' + (S.d.sending ? " disabled" : "") +
+      '>' + (S.d.sending ? "Sending..." : "Send the chain") + '</button></div>';
+  }
+  var why = [];
+  c.stages.forEach(function (p2, i) {
+    p2.checks.filter(function (ch) { return ch.confirm; }).forEach(function (ch) {
+      why.push("stage " + (i + 1) + " " + ch.label.toLowerCase() + ": " + ch.message);
+    });
+  });
+  return warn + '<div class="verdict ask" style="margin:14px 0 0"><b>Confirm before sending</b><span>' +
+    esc(why.join("; ")) + '</span></div>' +
+    '<div class="actions"><label class="dim" for="dconfirm">Type <b class="mono">chain</b> to confirm</label>' +
+    '<input type="text" id="dconfirm" class="mono" autocomplete="off" ' +
+    'style="border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 10px;width:12ch" ' +
+    'value="' + esc(S.d.confirmText || "") + '">' +
+    '<button class="btn go" id="dsend"' + ((S.d.confirmText === "chain" && !S.d.sending) ? "" : " disabled") +
+    '>' + (S.d.sending ? "Sending..." : "Send the chain") + '</button></div>';
+}
+function renderChainPlan() {
+  var box = $("dprev"), c = S.d.plan;
+  var general = (S.d.problems || []).filter(function (p2) { return !p2.param; });
+  var any = c || general.length || S.d.voided;
+  $("dsplit").className = "nsplit" + (c ? " two" : "");
+  box.hidden = !any;
+  if (!any) { box.innerHTML = ""; return; }
+  box.className = "card sec";
+  box.innerHTML =
+    (S.d.voided && !c ? '<div class="verdict ask"><b>Something changed, so the plan was discarded</b>' +
+      '<span>A plan and its tokens describe one exact script per stage. Check the cluster again when ' +
+      'you are done editing.</span></div>' : "") +
+    (general.length ? '<ul class="probs">' + general.map(function (p2) {
+      return '<li class="prob ' + esc(p2.severity) + '">' + esc(p2.message) + '</li>'; }).join("") + '</ul>' : "") +
+    (c ? '<h3>The chain, stage by stage</h3>' + c.stages.map(function (p2, i) {
+      return '<div class="stage"><div class="shead"><span class="num">stage ' + (i + 1) + '</span>' +
+        '<span class="nm">' + esc(p2.tool) + '</span>' +
+        (p2.after != null ? '<span class="dim">after stage ' + (p2.after + 1) + '</span>' : "") + '</div>' +
+        planBodyHTML(p2, "_c" + i) + '</div>';
+    }).join("") + chainSubmitHTML(c) : "");
+}
+function usePreset(name) {
+  S.d.preset = name;
+  var p2 = (S.d.presets || []).filter(function (x) { return x.name === name; })[0];
+  if (!p2 || !p2.available) { renderPipeline(); return; }
+  /* The preset's brief defaults fill only the fields that are still empty, so switching preset after
+     typing a target does not throw the target away. */
+  Object.keys(p2.brief).forEach(function (k) {
+    if (S.d.brief[k] == null || S.d.brief[k] === "") S.d.brief[k] = String(p2.brief[k]);
+  });
+  voidChain();
+  call("/api/presets/expand", {method: "POST", body: {preset: name, brief: S.d.brief}})
+    .then(function (j) {
+      S.d.problems = j.problems || [];
+      /* A note that names a step explains that step; one that does not is about the brief. They are
+         shown in different cards, so they are split here rather than printed in one pile. */
+      S.d.notes = (j.notes || []).filter(function (n) { return n.stage == null; });
+      S.d.stepNotes = (j.notes || []).filter(function (n) { return n.stage != null; });
+      /* `root` and `label` travel with the step: the dual-target preset starts from a directory
+         that already exists and labels the two targets, and dropping either of those turns it into
+         a linear chain that folds against one target twice.
+         `j.steps` is the pipeline as declared, `j.stages` the same thing with the brief written in.
+         Taking the first when the brief is incomplete is what lets somebody pick a preset to SEE
+         what it does, then fill the target in. */
+      var list = j.ok ? j.stages : (j.steps || []);
+      S.d.stages = list.map(function (st) {
+        return {tool: st.tool, params: st.params || {}, after: st.after == null ? null : st.after,
+                root: !!st.root, label: st.label || ""};
+      });
+      S.d.sel = null;
+      showError(null); refreshFlow();
+    }).catch(showError);
+}
+function fillFromBrief(tool) {
+  /* `tool` is given when a role pill swapped the generator, so the brief follows the swap instead of
+     the new tool starting empty. Without it the brief would have to be re-typed to change one
+     generator for another, which is the opposite of what one brief for every tool is for. */
+  var gen = tool || ($("dgen") ? $("dgen").value : "rfd3");
+  call("/api/brief/apply", {method: "POST", body: {tool: gen, brief: S.d.brief}})
+    .then(function (j) {
+      S.d.problems = j.problems || [];
+      S.d.notes = j.notes || [];
+      if (j.ok) {
+        if (!S.d.stages.length) S.d.stages = [{tool: gen, params: {}, after: null}];
+        S.d.stages[0] = {tool: gen, params: j.params, after: null};
+        S.d.preset = null;
+      }
+      voidChain(); showError(null); refreshFlow();
+    }).catch(showError);
+}
+function doChainPlan() {
+  /* The final check, in two parts, and the first one is not a formality.
+     BUILD turns the pipeline into stages: the brief is translated into the generator's own
+     spelling, and the values that have to travel further (the hotspots the backbone filter gates
+     on) are written into the steps that need them, each with a note saying so. A hand-built
+     pipeline needs that as much as a preset does, and before this route existed only the preset
+     path got it, so a filter added by hand gated on nothing.
+     PLAN is then the ordinary per-stage plan: one script and one token each, every precondition
+     checked against the cluster, and nothing created or sent. */
+  S.d.planning = true; renderPipeline();
+  call("/api/pipeline/build", {method: "POST", body: {brief: S.d.brief, steps: stepsBody()}})
+    .then(function (b) {
+      S.d.problems = b.problems || [];
+      S.d.notes = b.notes || [];
+      if (!b.ok) { S.d.plan = null; return null; }
+      return call("/api/chain/plan", {method: "POST", body: {stages: b.stages}})
+        .then(function (j) {
+          S.d.problems = j.problems || [];
+          S.d.plan = j.stages && j.stages.length ? j : null;
+          S.d.voided = false; S.d.sent = null; S.d.confirmText = "";
+          showError(null);
+        });
+    }).catch(function (e) { S.d.plan = null; showError(e); })
+    .then(function () { S.d.planning = false; renderPipeline(); });
+}
+function doChainSubmit() {
+  if (!S.d.plan || S.d.sending) return;
+  S.d.sending = true; renderChainPlan();
+  call("/api/chain", {method: "POST", body: {
+      plan_tokens: S.d.plan.stages.map(function (p2) { return p2.plan_token; }), confirm: "true"}})
+    .then(function (j) { S.d.sent = j; showError(null); loadRuns(true); })
+    .catch(showError)
+    .then(function () { S.d.sending = false; renderChainPlan(); });
+}
+
+/* ---------- the configuration section ----------
+
+   One section, belonging to no tool, because a form owned by a tool's file parameter throws
+   everything away the moment the generator changes. Two stores stand behind it:
+
+     the facts     `S.d.brief`, shared with the Pipeline tab, the SAME object. One value, N
+                   spellings, translated per tool by the program.
+     the settings  `S.c.settings`, keyed by each field's OWN name and by nothing else. Switching
+                   tool re-points which file a setting is written into and changes nothing about
+                   the value.
+
+   A fact is never read out of the settings store, so the per-tool spelling cannot be copied raw:
+   the same hotspot is `A384` for rfd3 and `384` for BindCraft, and the wrong one of those runs
+   perfectly and designs against the whole surface. `plain/configs.py` holds that rule and a test
+   derives it from the table.
+
+   What is NOT here: an input that redraws. Every handler records into state and stops, as on the
+   other tabs, because a redraw on keystroke moves the caret. The answered-from-the-brief block is
+   the one exception, and it contains no input to lose focus from. */
+function cfgTool(key) { return String(key || "").split(".")[0]; }
+function cfgParam(key) { return String(key || "").split(".").slice(1).join("."); }
+function loadConfigs() {
+  if (!S.schema) call("/api/schema").then(function (x) { S.schema = x; renderConfigs(); }).catch(showError);
+  if (!S.d.fields) call("/api/brief").then(function (j) {
+    S.d.fields = j.fields; S.d.tools = j.tools; S.d.unsupported = j.unsupported; S.d.staging = j.staging;
+    renderConfigs();
+  }).catch(showError);
+  if (!S.c.cat) call("/api/config/catalogue").then(function (j) { S.c.cat = j; renderConfigs(); }).catch(showError);
+  renderConfigs();
+}
+function toolsInPlay() {
+  /* Which tools the person is actually working with right now, so a setting that has stopped
+     applying can SAY so instead of sitting there looking in force. */
+  var out = {};
+  (S.d.stages || []).forEach(function (st) { out[st.tool] = true; });
+  if (S.newTool) out[S.newTool] = true;
+  return out;
+}
+function cBriefHTML() {
+  if (!S.d.fields) return '<h3>The binder</h3><div class="loading">Loading the brief</div>';
+  var f = S.d.fields, probs = {}, basic = [], adv = [];
+  Object.keys(f).forEach(function (k) { (f[k].tier === "advanced" ? adv : basic).push(k); });
+  return '<h3>The binder</h3>' +
+    '<p class="note">The facts. Every generator needs them and every one spells them differently, ' +
+    'so they are written once here and translated. This is the same brief the Pipeline tab shows: ' +
+    'changing it in either place changes it in both.</p>' +
+    '<div class="fields">' + basic.map(function (k) {
+      return fieldHTML(k, f[k], S.d.brief[k], probs, "b"); }).join("") + '</div>' +
+    (adv.length ? '<div class="advbar"><label class="check"><input type="checkbox" id="cadvtoggle"' +
+      (S.c.advBrief ? " checked" : "") + '>Advanced (' + adv.length + ')</label>' +
+      (S.c.advBrief ? '<div class="fields" style="margin-top:10px">' + adv.map(function (k) {
+        return fieldHTML(k, f[k], S.d.brief[k], probs, "b"); }).join("") + '</div>' : "") + '</div>' : "");
+}
+function cSettingsHTML() {
+  if (!S.c.cat) return '<h3>The settings</h3><div class="loading">Loading</div>';
+  var shared = S.c.cat.settings || {}, names = Object.keys(shared).sort(), play = toolsInPlay();
+  if (!names.length) {
+    return '<h3>The settings</h3><p class="note">Nothing here yet. Every field of every config ' +
+      'file this kit declares is written by the brief, so there is no knob that is not already a ' +
+      'fact. The knobs appear as soon as a file with its own settings is open below.</p>';
+  }
+  var on = [], off = [];
+  names.forEach(function (n) {
+    var used = (shared[n].where || []).some(function (w) { return play[w.tool]; });
+    (used || !Object.keys(play).length ? on : off).push(n);
+  });
+  function one(n) {
+    var e = shared[n], where = (e.where || []).map(function (w) { return w.tool + " " + w.param; });
+    var sp = Object.assign({}, e.field,
+      {help: e.field.help + " Written into " + where.join(", ") + "."});
+    return fieldHTML(n, sp, S.c.settings[n], {}, "set");
+  }
+  return '<h3>The settings</h3>' +
+    '<p class="note">Keyed by their own name, not by tool. Set one here and it is still set after ' +
+    'you change generator. A name means one thing everywhere, which is what makes that safe, and a ' +
+    'test fails if two tools ever give one name two meanings.</p>' +
+    '<div class="fields">' + on.map(one).join("") + '</div>' +
+    (off.length ? '<div class="advbar" style="margin-top:10px">' +
+      '<p class="note" style="margin:0 0 10px">Kept, and not used by anything you have picked. ' +
+      'These are not in force: they will be written the moment a file that reads them is built.</p>' +
+      '<div class="fields">' + off.map(one).join("") + '</div></div>' : "");
+}
+function cFilesHTML() {
+  if (!S.c.cat) return '<h3>Files</h3><div class="loading">Loading</div>';
+  var files = S.c.cat.files || {}, byTool = {};
+  Object.keys(files).sort().forEach(function (k) {
+    (byTool[files[k].tool] = byTool[files[k].tool] || []).push(k);
+  });
+  var modes = {declared: "a form", derived: "from a file you load", none: "no form"};
+  return '<h3>Files</h3>' +
+    '<p class="note">Every parameter in this kit that names a file of settings. ' +
+    '<b>a form</b> means the fields are declared here, from a file this lab has run. ' +
+    '<b>from a file you load</b> means there is no declared format, so the file you load becomes ' +
+    'the form, key by key, with nothing assumed. <b>no form</b> says why not.</p>' +
+    Object.keys(byTool).sort().map(function (tool) {
+      return '<div class="fields" style="margin-bottom:6px"><div class="field wide">' +
+        '<label>' + esc(tool) + '</label><div class="pick">' + byTool[tool].map(function (k) {
+          var f = files[k], built = S.c.built[k];
+          return '<button type="button" class="pcard" data-cfgopen="' + esc(k) + '"' +
+            (S.c.sel === k ? ' aria-pressed="true"' : "") + (f.mode === "none" ? " disabled" : "") +
+            ' title="' + esc(f.note) + '">' +
+            '<span class="nm">' + esc(f.param) + '<span class="flag">' + esc(modes[f.mode]) + '</span></span>' +
+            '<span class="sum">' + esc(built ? "built: " + built.name : f.note) + '</span></button>';
+        }).join("") + '</div></div></div>';
+    }).join("");
+}
+function cFactsHTML() {
+  /* The fields the brief already answered, shown as ANSWERED and naming where the answer came
+     from, instead of asking the same question in a second spelling. `Set it here` makes one of
+     them editable, deliberately, and that is tracked as its own fact: copying the brief's answer
+     in makes the two values equal, which is exactly the state that would hide the box again. */
+  var fm = S.c.form;
+  if (!fm) return "";
+  var filled = (fm.brief_filled || []).filter(function (k) { return !unbriefed(k); });
+  if (!filled.length) return "";
+  return '<p class="note" style="margin:0 0 10px">From <b>The binder</b> above, in ' +
+    esc(cfgTool(S.c.sel)) + "'s own spelling. Change a fact up there, not here.</p>" +
+    '<ul class="notelist">' + filled.map(function (k) {
+      var f = (fm.fields || {})[k] || {}, v = fm.values[k];
+      return '<li>Its <b>' + esc(k) + '</b> is <code>' + esc(v === "" ? "(empty)" : v) + '</code>' +
+        (f.brief ? ', from ' + esc(f.brief) : "") +
+        ' <button type="button" class="btn" data-unbrief="' + esc(k) + '">Set it here</button></li>';
+    }).join("") + '</ul>';
+}
+function cFormHTML() {
+  var fm = S.c.form;
+  if (!S.c.sel) {
+    return '<div class="card sec"><h3>Nothing open</h3><p class="note">Pick a file above. ' +
+      'Nothing is written until you ask for it, and the text is shown before it is used.</p></div>';
+  }
+  if (!fm) return '<div class="card sec"><div class="loading">Opening ' + esc(S.c.sel) + '</div></div>';
+  var filled = {};
+  (fm.brief_filled || []).forEach(function (k) { if (!unbriefed(k)) filled[k] = true; });
+  var probs = {};
+  (S.c.problems || []).forEach(function (p2) { if (p2.param) probs[p2.param] = p2.message; });
+  var keys = Object.keys(fm.fields || {}).filter(function (k) { return !filled[k]; });
+  var basic = [], adv = [], rows = {};
+  keys.forEach(function (k) {
+    var group = (fm.repeats || []).filter(function (g) { return k.indexOf(g + ".") === 0; })[0];
+    if (group) {
+      var row = k.slice(group.length + 1).split(".")[0];
+      (rows[group + "|" + row] = rows[group + "|" + row] || []).push(k);
+      return;
+    }
+    ((fm.fields[k].tier === "advanced") ? adv : basic).push(k);
+  });
+  function field(k) {
+    return fieldHTML(k, fm.fields[k], fm.values[k], probs, "cfg");
+  }
+  var repeatHTML = Object.keys(rows).sort().map(function (rk) {
+    var group = rk.split("|")[0], row = rk.split("|")[1];
+    return '<div class="card sec" style="margin:10px 0"><h3>' + esc(group + " " + (+row + 1)) +
+      (row === "0" ? '<span class="flag">from the brief</span>' : "") + '</h3>' +
+      '<div class="fields">' + rows[rk].map(field).join("") + '</div>' +
+      (row === "0" ? "" : '<div class="actions"><button type="button" class="btn" data-cfgdroprow="' +
+        esc(rk) + '">Remove this one</button></div>') + '</div>';
+  }).join("");
+  var saved = (S.c.cat && S.c.cat.saved) || [];
+  return '<div class="card sec"><h3>' + esc(fm.title) +
+    '<span class="flag">' + esc(fm.mode) + '</span><span class="flag">' + esc(fm.fmt) + '</span></h3>' +
+    (fm.note ? '<p class="note">' + esc(fm.note) + '</p>' : "") +
+    '<div id="cfacts">' + cFactsHTML() + '</div>' +
+    '<div class="fields">' + basic.map(field).join("") + '</div>' +
+    repeatHTML +
+    ((fm.repeats || []).length ? '<div class="actions">' + fm.repeats.map(function (g) {
+      return '<button type="button" class="btn" data-cfgaddrow="' + esc(g) + '">Add another ' +
+        esc(g.replace(/s$/, "")) + '</button>'; }).join("") + '</div>' : "") +
+    (adv.length ? '<div class="advbar"><label class="check"><input type="checkbox" id="cadvfile"' +
+      (S.c.advFile ? " checked" : "") + '>Advanced (' + adv.length + ')</label>' +
+      (S.c.advFile ? '<div class="fields" style="margin-top:10px">' + adv.map(field).join("") +
+        '</div>' : "") + '</div>' : "") +
+    '<div class="actions">' +
+      '<label class="dim" for="cname">Name</label>' +
+      '<input type="text" id="cname" class="mono" value="' + esc(S.c.name) +
+      '" placeholder="' + esc(cfgTool(S.c.sel) + "_" + cfgParam(S.c.sel)) + '">' +
+      '<button class="btn" id="cbuild"' + (S.c.busy ? " disabled" : "") + '>Write the file</button>' +
+      '<button class="btn" id="csave"' + (S.c.busy ? " disabled" : "") + '>Write and keep it by name</button>' +
+    '</div>' +
+    '<div class="actions">' +
+      '<label class="dim" for="cload">Start from a file</label>' +
+      '<input type="text" id="cload" class="mono" style="min-width:min(420px,60vw)" value="' +
+      esc(S.c.loadPath) + '" placeholder="/hpc/group/.../advanced_ctrl.json, or a path on this computer">' +
+      '<button class="btn" id="cloadbtn"' + (S.c.busy ? " disabled" : "") + '>Load it</button>' +
+    '</div>' +
+    (saved.length ? '<div class="actions"><span class="dim">Kept by name</span>' +
+      saved.filter(function (e) { return e.tool + "." + e.param === S.c.sel; }).map(function (e) {
+        return '<button type="button" class="btn" data-cfgsaved="' + esc(e.name) + '">' +
+          esc(e.label) + '</button>'; }).join("") + '</div>' : "") +
+    (S.c.msg ? '<p class="note" style="margin:10px 0 0">' + S.c.msg + '</p>' : "") +
+    ((S.c.problems || []).length ? '<ul class="notelist" style="margin-top:10px">' +
+      S.c.problems.map(function (p2) {
+        return '<li style="color:var(--bad)">' + (p2.param ? '<b>' + esc(p2.param) + '</b> ' : "") +
+          esc(p2.message) + '</li>'; }).join("") + '</ul>' : "") +
+    (S.c.text ? '<h3 style="margin-top:14px">What was written</h3>' +
+      '<pre class="out" id="cfgtext" style="max-height:40vh">' + esc(S.c.text) + '</pre>' +
+      '<div class="actions"><button class="btn" data-copy="cfgtext">Copy</button></div>' : "") +
+    '</div>';
+}
+function renderConfigs() {
+  $("cbrief").innerHTML = cBriefHTML();
+  $("csettings").innerHTML = cSettingsHTML();
+  $("cfiles").innerHTML = cFilesHTML();
+  $("cform").innerHTML = cFormHTML();
+}
+function openConfig(key) {
+  S.c.sel = key; S.c.form = null; S.c.text = ""; S.c.problems = []; S.c.msg = "";
+  S.c.name = "";
+  renderConfigs();
+  refreshConfigForm(S.c.vals[key] || {});
+}
+function rememberConfigValue(name, val) {
+  (S.c.vals[S.c.sel] = S.c.vals[S.c.sel] || {})[name] = val;
+}
+function unbriefed(field) { return !!S.c.unbrief[S.c.sel + "|" + field]; }
+function configFormBody(values) {
+  /* `values` is ONLY what the person set on this file, never the server's own answer sent back.
+     An override is applied last, after the shared settings and after the brief, so echoing the
+     whole layered answer would turn every default into a sticky override and make the layering a
+     no-op from the second request onwards. Found by setting a shared setting, closing the file and
+     re-opening it: the setting was there in the store and the stale default won. */
+  return {tool: cfgTool(S.c.sel), param: cfgParam(S.c.sel), brief: S.d.brief,
+          settings: S.c.settings, values: values || (S.c.vals[S.c.sel] || {}),
+          fields: S.c.form && S.c.form.mode === "derived" ? S.c.form.fields : null};
+}
+function refreshConfigForm(values) {
+  /* Asks the server what the form looks like now. The server is the one that layers the defaults,
+     the shared settings and the brief's facts, in that order, so the page cannot get the
+     precedence subtly different from what `build` will do with the same inputs. */
+  if (!S.c.sel) return Promise.resolve();
+  var body = configFormBody(values);
+  if (S.c.form && S.c.form.mode === "derived") {
+    /* A derived form's fields came from a file the server no longer has, so it cannot re-layer
+       anything: here `S.c.form.values` IS the store, and this only folds in what was typed. */
+    S.c.form.values = Object.assign({}, S.c.form.values, S.c.vals[S.c.sel] || {}, values || {});
+    renderConfigFacts();
+    return Promise.resolve();
+  }
+  return call("/api/config/form", {method: "POST", body: body}).then(function (j) {
+    S.c.form = j;
+    renderConfigs();
+  }).catch(showError);
+}
+function renderConfigFacts() {
+  var box = $("cfacts");
+  if (box) box.innerHTML = cFactsHTML();
+}
+function refreshConfigFacts() {
+  /* A fact changed in the brief. Only the answered block is redrawn, and it holds no input, so
+     nothing can lose focus. The server is asked because translating a fact into one tool's
+     spelling is its job and not the page's. */
+  if (!S.c.sel || !S.c.form || S.c.form.mode === "derived") return;
+  call("/api/config/form", {method: "POST", body: configFormBody()}).then(function (j) {
+    S.c.form = j;
+    renderConfigFacts();
+  }).catch(function () { /* a bad brief is already shown as a problem on the Pipeline tab */ });
+}
+function buildConfig(save) {
+  if (!S.c.sel || S.c.busy) return;
+  S.c.busy = true; S.c.msg = "writing…"; S.c.problems = []; renderConfigs();
+  var tool = cfgTool(S.c.sel), param = cfgParam(S.c.sel);
+  /* The form is asked for again first, so what is written is the brief as it stands NOW rather
+     than as it stood when the card was last drawn. Both calls are local and reach nothing. */
+  var fresh = S.c.form && S.c.form.mode === "derived"
+    ? Promise.resolve(S.c.form)
+    : call("/api/config/form", {method: "POST", body: configFormBody()});
+  /* Deliberately NOT S.c.form.values: see configFormBody. The file that gets written is the brief
+     and the settings as they stand now, with only the overrides typed on this file on top. */
+  fresh.then(function (j) {
+    S.c.form = j;
+    return call("/api/config/build", {method: "POST", body: {
+      tool: tool, param: param, values: j.values,
+      fields: j.mode === "derived" ? j.fields : null,
+      name: S.c.name || null, save: save ? "true" : "false"}});
+  }).then(function (b) {
+    S.c.problems = b.problems || [];
+    S.c.text = b.text || "";
+    if (b.ok) {
+      S.c.built[S.c.sel] = {path: b.path, name: b.name};
+      S.c.msg = 'Written to <code>' + esc(b.path) + '</code>. It is staged on this computer, like a ' +
+        'file you picked, and it travels with the run when you submit. ' +
+        (save ? 'Kept as <b>' + esc(S.c.name || b.name) + '</b>.' : "");
+      if (b.saved_list && S.c.cat) S.c.cat.saved = b.saved_list;
+    } else {
+      S.c.msg = "Nothing was written: " + (b.problems || []).length + " problem" +
+        ((b.problems || []).length === 1 ? "" : "s") + " below.";
+    }
+  }).catch(function (err) {
+    S.c.msg = esc(err && err.message ? err.message : "could not write it");
+  }).then(function () {
+    S.c.busy = false;
+    renderConfigs();
+    /* A buildable field anywhere else can now offer the path instead of asking for one. */
+    if (S.view === "new") renderForm();
+  });
+}
+function loadConfigInto() {
+  if (!S.c.sel || S.c.busy) return;
+  var path = S.c.loadPath.trim();
+  if (!path) return;
+  S.c.busy = true; S.c.msg = "reading " + esc(path) + "…"; renderConfigs();
+  call("/api/config/load", {method: "POST", body: {
+    tool: cfgTool(S.c.sel), param: cfgParam(S.c.sel), path: path}}).then(function (j) {
+    S.c.form = {tool: j.tool, param: j.param, mode: j.mode, fields: j.fields, values: j.values,
+                title: j.title, note: j.note, fmt: j.fmt, repeats: [], brief_filled: []};
+    S.c.unbrief = {}; S.c.text = ""; S.c.problems = [];
+    S.c.msg = j.mode === "declared"
+      ? "Read as a form this kit declares, so every key in it round trips."
+      : "Read key by key, because this kit has no declared format for it. Nothing was assumed and " +
+        "nothing was dropped.";
+  }).catch(function (err) {
+    S.c.msg = esc(err && err.message ? err.message : "could not read it") +
+      (err && err.hint ? " (" + esc(err.hint) + ")" : "");
+  }).then(function () { S.c.busy = false; renderConfigs(); });
+}
+function useSavedConfig(name) {
+  call("/api/config/saved?name=" + encodeURIComponent(name)).then(function (j) {
+    S.c.name = j.name || "";
+    if (j.fields) {
+      S.c.form = Object.assign({}, S.c.form || {}, {mode: "derived", fields: j.fields,
+                                                    values: j.values, brief_filled: []});
+      renderConfigs();
+      return;
+    }
+    S.c.vals[S.c.sel] = Object.assign({}, j.values);
+    return refreshConfigForm(j.values);
+  }).catch(showError);
+}
+function onConfigChange(e) {
+  var el = e.target, ds = el.dataset || {};
+  var val = el.type === "checkbox" ? (el.checked ? "true" : "false") : el.value;
+  if (ds.b) {
+    /* The same object the Pipeline tab writes into, so the two tabs cannot hold two briefs. And
+       the same second half: a brief field written here must keep the structure drawing in step,
+       or a viewer loaded on the Pipeline tab goes on showing the residues that were picked before.
+       A stale drawing of a residue list is a drawing of the WRONG residues, which is worse than no
+       picture at all. */
+    S.d.brief[ds.b] = val;
+    briefToViewer(ds.b, el.value);
+    voidChain();
+    if (S.c.factTimer) clearTimeout(S.c.factTimer);
+    S.c.factTimer = setTimeout(refreshConfigFacts, 350);
+  } else if (ds.set) {
+    S.c.settings[ds.set] = val;
+    if (S.c.form) S.c.form.values[ds.set] = val;
+  } else if (ds.cfg) {
+    if (S.c.form) S.c.form.values[ds.cfg] = val;
+    rememberConfigValue(ds.cfg, val);
+  } else if (el.id === "cname") {
+    S.c.name = val;
+  } else if (el.id === "cload") {
+    S.c.loadPath = val;
+  } else if (el.id === "cadvtoggle") {
+    S.c.advBrief = el.checked; renderConfigs();
+  } else if (el.id === "cadvfile") {
+    S.c.advFile = el.checked; renderConfigs();
+  }
+}
+
+/* ---------- events ---------- */
+$("tab-runs").onclick = function () { setView("runs"); };
+$("tab-new").onclick = function () { setView("new"); };
+$("tab-pipeline").onclick = function () { setView("pipeline"); };
+$("tab-configs").onclick = function () { setView("configs"); };
+$("tab-tools").onclick = function () { setView("tools"); };
+
+$("view-configs").addEventListener("input", onConfigChange);
+$("view-configs").addEventListener("change", onConfigChange);
+$("view-configs").addEventListener("click", function (e) {
+  if (copyClick(e)) return;
+  /* The file picker and the accession Fetch work in here too, because a config file names a
+     structure (bindcraft's starting_pdb, bc2's targets[].target_path) and those are the fields the
+     picker and the fetch exist for. One implementation, scoped to this view. */
+  if (fetchClick(e, $("view-configs"))) return;
+  var t = e.target;
+  if (pickClick(e, $("view-configs"))) return;
+  var open = t.closest && t.closest("[data-cfgopen]");
+  if (open && !open.disabled) { openConfig(open.dataset.cfgopen); return; }
+  var un = t.closest && t.closest("[data-unbrief]");
+  if (un) { S.c.unbrief[S.c.sel + "|" + un.dataset.unbrief] = true; renderConfigs(); return; }
+  var add = t.closest && t.closest("[data-cfgaddrow]");
+  if (add) {
+    /* A row exists as soon as one of its keys does, so adding one is adding a key. The server
+       decides how many rows to draw from exactly that, which is also why removing a row can leave
+       a gap in the numbering without anything caring. */
+    var g = add.dataset.cfgaddrow, n = 0, vals = (S.c.form && S.c.form.values) || {};
+    Object.keys(vals).forEach(function (k) {
+      if (k.indexOf(g + ".") !== 0) return;
+      var i = parseInt(k.slice(g.length + 1).split(".")[0], 10);
+      if (!isNaN(i) && i + 1 > n) n = i + 1;
+    });
+    /* A row exists as soon as one of its keys does, which is why an empty name is enough. */
+    rememberConfigValue(g + "." + n + ".name", "");
+    refreshConfigForm();
+    return;
+  }
+  var drop = t.closest && t.closest("[data-cfgdroprow]");
+  if (drop) {
+    var parts = drop.dataset.cfgdroprow.split("|"), pre = parts[0] + "." + parts[1] + ".";
+    [S.c.form.values, S.c.form.fields || {}, S.c.vals[S.c.sel] || {}].forEach(function (bag) {
+      Object.keys(bag).forEach(function (k) { if (k.indexOf(pre) === 0) delete bag[k]; });
+    });
+    refreshConfigForm();
+    return;
+  }
+  var sv = t.closest && t.closest("[data-cfgsaved]");
+  if (sv) { useSavedConfig(sv.dataset.cfgsaved); return; }
+  if (t.id === "cbuild") { buildConfig(false); return; }
+  if (t.id === "csave") { buildConfig(true); return; }
+  if (t.id === "cloadbtn") { loadConfigInto(); return; }
+});
+$("view-configs").addEventListener("keydown", function (e) {
+  accKey(e, $("view-configs"));
+  if (e.key === "Enter" && e.target.id === "cload") { e.preventDefault(); loadConfigInto(); }
+});
+$("view-configs").addEventListener("change", function (e) {
+  doPickFile($("view-configs"), e.target);
+});
+$("npick").onclick = pickTool;
+function onFormChange(e) {
+  var el = e.target;
+  // Any change to any field voids the plan and its token: a plan describes one exact script, and
+  // submitting a different one under a reviewed token is the single thing the write path must not do.
+  if (S.plan && el.dataset && (el.dataset.p || el.dataset.r || el.dataset.s)) {
+    S.plan = null; S.voided = true; S.sent = null; S.confirmText = ""; renderPreview();
+  }
+  if (el.dataset && el.dataset.p) {
+    S.values[el.dataset.p] = el.type === "checkbox" ? (el.checked ? "true" : "false") : el.value;
+    if (el.dataset.p === roleField("hotspots")) {      // typed by hand: the picture follows the field
+      S.hot = parseHot(el.value); renderChips(); styleStructure();
+    }
+    var rr = rangeRoles();
+    if (el.dataset.p && [rr.contigs, rr.segments].indexOf(el.dataset.p) >= 0) {
+      var m = /([A-Za-z])(-?\d+)\s*-\s*(-?\d+)/.exec(el.value);   // the first range in what was typed
+      S.range = m ? {chain: m[1], a: parseInt(m[2], 10), b: parseInt(m[3], 10)} : null;
+      renderRange(); styleStructure();
+    }
+  } else if (el.dataset && el.dataset.r) {
+    S.run[el.dataset.r] = el.type === "checkbox" ? (el.checked ? "true" : "false") : el.value;
+    if (el.dataset.r === "cpu") renderForm();   // the Slurm placeholders switch block with it
+  } else if (el.dataset && el.dataset.s) {
+    S.slurm[el.dataset.s] = el.value;
+  } else if (el.id === "advtoggle") {
+    S.adv = el.checked; renderForm();          // the only input that redraws, so typing never loses focus
+  }
+}
+$("nform").addEventListener("input", onFormChange);
+$("nform").addEventListener("change", onFormChange);
+
+/* Fetching a target by its accession. One implementation for both panels: the field id travels
+   in data-fetch, exactly as it does for the file picker, and the result is written into the field
+   by dispatching an input event rather than by touching S, so the plan is voided, the value is
+   recorded and the viewer is re-read by the handler that already does all three.
+
+   What comes back is also the chain list, and that is the part worth the extra code: a fetched
+   entry is usually a complex, the first chain is often a nanobody or a solvent chain, and picking
+   the wrong one produces a run that works perfectly against the wrong molecule. */
+function chainChipsHTML(panel, j) {
+  var usable = (j.chains || []).filter(function (c) { return !c.solvent_only; });
+  if (!usable.length) return "";
+  var target = panel.querySelector('[data-b="target_chain"], [data-p="chain"], [data-p="target_chain"]');
+  return '<span class="chains">' + usable.map(function (c) {
+    var t = c.id + ", " + c.polymer + " aa";
+    return target ? '<button type="button" class="btn chainchip" data-setchain="' + esc(c.id) + '">' + esc(t) + '</button>'
+                  : '<span class="chip s-off">' + esc(t) + '</span>';
+  }).join("") + '</span>';
+}
+function doFetchTarget(panel, fieldId) {
+  var box = panel.querySelector('[data-acc="' + fieldId + '"]');
+  var msg = panel.querySelector('[data-pickmsg="' + fieldId + '"]');
+  var q = box ? box.value.trim() : "";
+  if (!q) { if (box) box.focus(); return; }
+  if (msg) msg.textContent = "fetching " + q + "…";
+  call("/api/target/fetch", {method: "POST", body: {id: q}}).then(function (j) {
+    var field = $(fieldId);
+    if (!field) return;
+    field.value = j.path;
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+    if (box) box.value = "";
+    if (!msg) return;
+    var where = j.source === "pdb" ? "the PDB" : "AlphaFold";
+    msg.innerHTML = esc(j.id + " from " + where + ", " + bytesText(j.bytes) + ", staged in uploads/") +
+      (j.title ? '<span class="dim"> ' + esc(j.title) + '</span>' : "") + chainChipsHTML(panel, j);
+  }).catch(function (err) {
+    if (msg) msg.textContent = (err && err.message ? err.message : "could not fetch that") +
+      (err && err.hint ? " (" + err.hint + ")" : "");
+  });
+}
+function fetchClick(e, panel) {
+  var b = e.target.closest && e.target.closest("[data-fetch]");
+  if (b) { doFetchTarget(panel, b.dataset.fetch); return true; }
+  var chip = e.target.closest && e.target.closest("[data-setchain]");
+  if (chip) {
+    var target = panel.querySelector('[data-b="target_chain"], [data-p="chain"], [data-p="target_chain"]');
+    if (target) { target.value = chip.dataset.setchain; target.dispatchEvent(new Event("input", {bubbles: true})); }
+    return true;
+  }
+  return false;
+}
+/* Enter in the accession box fetches, because that is what every search box does and because the
+   box is inside no form, so Enter would otherwise do nothing at all. */
+function accKey(e, panel) {
+  if (e.key !== "Enter" || !e.target.dataset || !e.target.dataset.acc) return;
+  e.preventDefault();
+  doFetchTarget(panel, e.target.dataset.acc);
+}
+
+/* The file picker, once, for every panel that has one. It was written out three times, which is
+   two times too many for code whose job is to put a staged path into a field: the field id travels
+   in data-pickfor, so the only thing that differs between panels is which one to look in. */
+function pickClick(e, panel) {
+  var b = e.target.closest && e.target.closest("[data-pick]");
+  if (!b) return false;
+  var inp = panel.querySelector('[data-pickfor="' + b.dataset.pick + '"]');   /* a field id */
+  if (inp) inp.click();
+  return true;
+}
+/* A config file's two extra buttons. "Build it…" opens the Configs tab on that exact file;
+   "Use the one you built" puts the path that was written there into this field, so the answer
+   never has to be carried between two tabs by hand. */
+function buildClick(e) {
+  var b = e.target.closest && e.target.closest("[data-build]");
+  if (b) { setView("configs"); openConfig(b.dataset.build); return true; }
+  var u = e.target.closest && e.target.closest("[data-usebuilt]");
+  if (u) {
+    var built = S.c.built[u.dataset.builtkey], field = $(u.dataset.usebuilt);
+    if (built && field) {
+      field.value = built.path;
+      /* Dispatched, not assigned: the same reason as the picker. */
+      field.dispatchEvent(new Event("input", {bubbles: true}));
+    }
+    return true;
+  }
+  return false;
+}
+function doPickFile(panel, inp) {
+  if (!inp.dataset || !inp.dataset.pickfor || !inp.files || !inp.files[0]) return;
+  var f = inp.files[0], name = inp.dataset.pickfor;
+  var msg = panel.querySelector('[data-pickmsg="' + name + '"]');
+  inp.value = "";                     /* so picking the same file twice fires change again */
+  if (msg) msg.textContent = "sending " + f.name + "…";
+  call("/api/files", {method: "POST", raw: f, filename: f.name}).then(function (j) {
+    var field = $(name);              /* data-pickfor carries the field id itself */
+    if (!field) return;
+    field.value = j.path;
+    /* Dispatch rather than assigning into S here: the input handler is what voids the plan,
+       records the value and re-reads the structure viewer. One code path, not two. */
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+    if (msg) msg.textContent = j.name + ", " + bytesText(j.bytes) + ", staged in uploads/";
+  }).catch(function (err) {
+    if (msg) msg.textContent = "";
+    showError(err);
+  });
+}
+
+/* The file picker. Two listeners on the same element as onFormChange, which ignores these nodes
+   because they carry no data-p/-r/-s. */
+$("nform").addEventListener("click", function (e) {
+  if (fetchClick(e, $("nform"))) return;
+  if (buildClick(e)) return;
+  pickClick(e, $("nform"));
+});
+$("nform").addEventListener("keydown", function (e) { accKey(e, $("nform")); });
+$("nform").addEventListener("change", function (e) { doPickFile($("nform"), e.target); });
+$("nform").onclick = function (e) {
+  if (e.target.id === "nprevbtn") doPreview();
+  if (e.target.id === "nplanbtn") doPlan();
+  pickTool(e);                 /* "usable instead: esmfold2" switches the form to that tool */
+};
+function viewClick(e) {
+  var id = e.target.id;
+  if (id === "vload") { loadStructure(); return; }
+  if (id === "vcontig") { applyRange("contig"); return; }
+  if (id === "vseg") { applyRange("segment"); return; }
+  if (id === "vres") { applyRange("residues"); return; }
+  if (id === "vclear") { S.range = null; renderRange(); styleStructure(); return; }
+  if (id === "vchains") {
+    var rr = rangeRoles();
+    var ch = S.vchain || (S.range && S.range.chain) || (S.struct && S.struct.chains.length ? S.struct.chains[0].id : "");
+    if (ch) writeField(rr.chains, ch); else vmsg("Load a structure first, or choose a chain.");
+    return;
+  }
+  var chip = e.target.closest("[data-hot]");
+  if (chip) {
+    S.hot = S.hot.filter(function (k) { return k !== chip.dataset.hot; });
+    writeHot(); styleStructure();
+  }
+}
+function viewChange(e) {
+  if (e.target.id === "vchain") { S.vchain = e.target.value; styleStructure(true); }
+  if (e.target.id === "vhet") styleStructure();
+  if (e.target.name === "vpick") S.pick = e.target.value;
+  if (e.target.id === "vlen") S.vlen = e.target.value;
+}
+/* Both panels, one implementation. The ids inside the two boxes are the same because only one
+   viewer is ever mounted: renderViewer sets S.vctx, and whichever box it drew into is the one the
+   person is looking at. */
+["nview", "dview"].forEach(function (id) {
+  $(id).onclick = viewClick;
+  $(id).addEventListener("change", viewChange);
+});
+function copyClick(e) {
+  var b = e.target.closest && e.target.closest("[data-copy]");
+  if (!b || !navigator.clipboard) return false;
+  var pre = $(b.dataset.copy);
+  if (!pre) return false;
+  navigator.clipboard.writeText(pre.textContent).then(function () { b.textContent = "Copied"; },
+                                                      function () { b.textContent = "Copy failed"; });
+  return true;
+}
+$("nprev").onclick = function (e) {
+  if (copyClick(e)) return;
+  if (e.target.id === "nsend") doSubmit();
+};
+$("nprev").addEventListener("input", function (e) {
+  if (e.target.id !== "nconfirm") return;
+  S.confirmText = e.target.value.trim();
+  // Enable the button in place instead of redrawing: a redraw would take the focus out of the field
+  // on every keystroke.
+  var b = $("nsend");
+  if (b) b.disabled = !(S.plan && S.confirmText === S.plan.tool);
+});
+/* The Design tab. Three namespaces, dispatched the same way the New run form is: data-b is the
+   brief, data-cs<i> is one stage's parameters, and anything else is a control. */
+function briefToViewer(name, value) {
+  /* Typed by hand: the picture follows the field, the same way the New run form does it. A viewer
+     that only reads its fields once is a drawing of residues that are no longer the ones listed. */
+  if (!S.vctx || S.vctx.name !== "brief" || !S.struct) return;
+  if (name === roleField("hotspots")) {
+    S.hot = parseHot(value); renderChips(); styleStructure(); return;
+  }
+  var rr = rangeRoles();
+  if (name === rr.resrange || name === rr.chain) {
+    var span = /(-?\d+)\s*-\s*(-?\d+)/.exec(String(S.d.brief[rr.resrange] || ""));
+    var ch = String(S.d.brief[rr.chain] || "").trim() || (S.struct.chains[0] || {}).id;
+    S.range = span && ch ? {chain: ch, a: parseInt(span[1], 10), b: parseInt(span[2], 10)} : null;
+    renderRange(); styleStructure();
+  }
+}
+function onPipelineChange(e) {
+  var el = e.target, ds = el.dataset || {};
+  var stageParam = Object.keys(ds).filter(function (k) { return /^cs\d+$/.test(k); })[0];
+  if (ds.b || stageParam || ds.after) voidChain();
+  if (ds.b) {
+    S.d.brief[ds.b] = el.type === "checkbox" ? (el.checked ? "true" : "false") : el.value;
+    briefToViewer(ds.b, el.value);
+    renderChainPlan();
+  } else if (stageParam) {
+    var i = parseInt(stageParam.slice(2), 10);
+    if (S.d.stages[i]) {
+      S.d.stages[i].params[ds[stageParam]] = el.type === "checkbox" ? (el.checked ? "true" : "false") : el.value;
+    }
+    /* A step's description in the flowchart is built from its own parameters, so a threshold typed
+       here changes the node above. Debounced, not because the route is expensive (it reaches
+       nothing) but because redrawing the card on every keystroke would move the caret. */
+    if (S.d.flowTimer) clearTimeout(S.d.flowTimer);
+    S.d.flowTimer = setTimeout(refreshFlow, 350);
+    renderChainPlan();
+  } else if (ds.after) {
+    var k = parseInt(ds.after, 10);
+    if (S.d.stages[k]) S.d.stages[k].after = parseInt(el.value, 10);
+    refreshFlow();
+  } else if (ds.swap) {
+    if (el.value) swapTool(parseInt(ds.swap, 10), el.value);
+  } else if (ds.sadv) {
+    S.d.adv[parseInt(ds.sadv, 10)] = el.checked; renderPipeline();
+  } else if (el.id === "dadvtoggle") {
+    S.d.adv.brief = el.checked; renderPipeline();
+  } else if (el.id === "dconfirm") {
+    S.d.confirmText = el.value.trim();
+    var b = $("dsend");                      // enabled in place: a redraw would steal the focus
+    if (b) b.disabled = !(S.d.plan && S.d.confirmText === "chain");
+  }
+}
+$("view-pipeline").addEventListener("input", onPipelineChange);
+$("view-pipeline").addEventListener("change", onPipelineChange);
+$("view-pipeline").addEventListener("click", function (e) {
+  if (copyClick(e)) return;
+  var t = e.target, pre = t.closest && t.closest("[data-preset]");
+  if (pre) { usePreset(pre.dataset.preset); return; }
+  var drop = t.closest && t.closest("[data-dropstage]");
+  if (drop) { S.d.preset = null; removeStep(parseInt(drop.dataset.dropstage, 10)); return; }
+  var ins = t.closest && t.closest("[data-ins]");
+  if (ins && !ins.disabled) {
+    S.d.preset = null;
+    insertStep(parseInt(ins.dataset.ins, 10), ins.dataset.instool);
+    return;
+  }
+  var ub = t.closest && t.closest("[data-unbrief]");
+  if (ub) {
+    /* Copy the brief's answer into the step, which both brings the box back (the composer only
+       fills a parameter the step leaves empty) and makes the override visible as a value rather
+       than as a silence. Nothing is cleared: starting from what the brief said is the point. */
+    var parts = ub.dataset.unbrief.split(":"), at2 = parseInt(parts[0], 10), nm = parts[1];
+    var note = briefedParams(at2)[nm];
+    if (note && S.d.stages[at2]) {
+      S.d.stages[at2].params[nm] = note.value;
+      S.d.unbrief[at2 + ":" + nm] = true;
+      S.d.sel = at2;
+      voidChain(); refreshFlow();
+    }
+    return;
+  }
+  var node = t.closest && t.closest("[data-node]");
+  if (node) {
+    /* Clicking a node selects its step, which opens that step's parameters below and scrolls to
+       them. The flowchart is the map; the card is where the numbers are typed. */
+    var k2 = parseInt(node.dataset.node, 10);
+    S.d.sel = (S.d.sel === k2) ? null : k2;
+    renderPipeline();
+    if (S.d.sel != null) {
+      var card = $("dstages").querySelector('[data-step="' + S.d.sel + '"]');
+      if (card && card.scrollIntoView) card.scrollIntoView({block: "nearest"});
+    }
+    return;
+  }
+  var slot = t.closest && t.closest("[data-slottool]");
+  if (slot && !slot.disabled) {
+    var want = slot.dataset.slottool, role = slot.dataset.slot, at = -1;
+    S.d.stages.forEach(function (st, i2) { if (at < 0 && roleOfTool(st.tool) === role) at = i2; });
+    if (at >= 0) { if (S.d.stages[at].tool !== want) swapTool(at, want); }
+    else { S.d.preset = null; insertStep(slotInsertPos(role), want); }
+    return;
+  }
+  if (t.id === "dfill") fillFromBrief();
+  if (t.id === "daddbtn") {
+    var tool = $("dadd") ? $("dadd").value : null;
+    if (tool) { S.d.preset = null; insertStep(S.d.stages.length, tool); }
+  }
+  if (t.id === "dplanbtn") doChainPlan();
+  if (t.id === "dpkgbtn") doPackage();
+  if (t.id === "dsend") doChainSubmit();
+});
+/* The brief's own file picker. Same route and same staging directory as the New run form; the field
+   id travels in data-pickfor, so one handler per panel is all it takes. */
+$("view-pipeline").addEventListener("click", function (e) {
+  if (fetchClick(e, $("view-pipeline"))) return;
+  if (buildClick(e)) return;
+  pickClick(e, $("view-pipeline"));
+});
+$("view-pipeline").addEventListener("keydown", function (e) { accKey(e, $("view-pipeline")); });
+$("view-pipeline").addEventListener("change", function (e) { doPickFile($("view-pipeline"), e.target); });
+
+$("refresh").onclick = function () { loadRuns(true); };
+$("q").oninput = function (e) { S.q = e.target.value; renderRuns(); };
+$("days").onchange = function (e) { S.days = +e.target.value; loadRuns(false); };
+$("counts").onclick = function (e) { var b = e.target.closest("[data-f]"); if (b) { S.filter = b.dataset.f; renderRuns(); } };
+function pickRun(e) {
+  var tr = e.target.closest("tr[data-id]"); if (!tr) return;
+  S.sel = tr.dataset.id; S.tab = "log";
+  S.arm = false; S.out = null; S.met = null; S.chosen = {}; S.fetched = null; S.big = null;
+  renderRuns(); renderDetail();
+}
+$("runs").onclick = pickRun;
+$("runs").onkeydown = function (e) { if (e.key === "Enter") pickRun(e); };
+$("detail").onclick = function (e) {
+  var id = e.target.id;
+  if (id === "close") { S.sel = null; renderRuns(); renderDetail(); }
+  else if (id === "reload") { loadPane(); }
+  else if (id === "copy") {
+    var r = selected();
+    if (navigator.clipboard) navigator.clipboard.writeText(r.run_dir).then(function () { e.target.textContent = "Copied"; });
+  }
+  else if (id === "cancel") { S.arm = true; renderActions(); }
+  else if (id === "cancelno") { S.arm = false; renderActions(); }
+  else if (id === "cancelgo") { doCancel(); }
+  else if (id === "rerun") { doRerun(); }
+  else if (id === "fget") { doFetch(false); }
+  else if (id === "fbig") { doFetch(true); }
+  else if (e.target.dataset && e.target.dataset.k) { S.kind = e.target.dataset.k; renderOutputs(); }
+  else if (e.target.dataset && e.target.dataset.t) { S.tab = e.target.dataset.t; S.arm = false; renderDetail(); }
+};
+$("detail").onchange = function (e) {
+  if (e.target.id === "lines") { S.lines = +e.target.value; loadPane(); return; }
+  if (e.target.id === "fall") {
+    // "Select every file shown" means shown: it must not quietly tick what the kind filter hid.
+    shownFiles().forEach(function (x) { if (e.target.checked) S.chosen[x.path] = true; else delete S.chosen[x.path]; });
+    renderOutputs(); return;
+  }
+  if (e.target.dataset && e.target.dataset.f) {
+    if (e.target.checked) S.chosen[e.target.dataset.f] = true; else delete S.chosen[e.target.dataset.f];
+    renderFoot();
+  }
+};
+function toggleTool(e) {
+  var el = e.target.closest("[data-tool]"); if (!el) return;
+  S.open = S.open === el.dataset.tool ? null : el.dataset.tool; renderTools();
+}
+$("groups").onclick = toggleTool;
+$("groups").onkeydown = function (ev) { if (ev.key === "Enter") toggleTool(ev); };
+// Capture phase on purpose: the expanded panel stops the click bubbling (so reading it does not
+// collapse the card), which would swallow this one on the way back up. Going down, it arrives first.
+$("groups").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-alt]");
+  if (b) { S.open = b.dataset.alt; renderTools(); document.getElementById("groups").scrollIntoView({block: "start"}); }
+}, true);
+
+call("/api/me").then(function (m) {
+  $("who").innerHTML = '<b>' + esc(m.user) + '</b><span class="dim">@' + esc(m.host.split(".")[0]) + '</span>';
+  document.title = "plain, " + m.user;
+  // The pill is a claim about this server, so it is shown only when the server says it holds: a
+  // page that says read-only next to a working Send button teaches people to ignore the pill.
+  S.readOnly = !!m.read_only;
+  S.demo = !!m.demo;
+  /* Static mode: this page is a GENERATOR, served from a file or a static host, with the pure half
+     of plain/ running in Pyodide and no server behind it. It is deliberately NOT reported as demo.
+     Demo means every cluster answer is a fixture; static means there are no cluster answers at all,
+     and the difference matters to whoever is reading the screen. The generation is equally real in
+     both: the same plain/webapi.py renders the sbatch. */
+  S.staticMode = !!m.static_mode;
+  // In demo mode the read-only pill is NOT also shown. Both would be true, and two claims where one
+  // is the reason for the other read as hedging; the banner says the whole thing once.
+  $("romode").hidden = !S.readOnly || S.demo || S.staticMode;
+  $("demopill").hidden = !S.demo && !S.staticMode;
+  if (S.staticMode) {
+    document.title = "plain, generator";
+    $("demopill").textContent = "generator";
+    $("demopill").title = "No cluster and no server: this page builds the run and shows the exact " +
+      "sbatch, and cannot submit it";
+    $("demobar").hidden = false;
+    $("demobar").innerHTML = esc(m.static_note || "") +
+      '<span>The brief, the tool wiring, the config files, the validation and the sbatch script are ' +
+      'produced here by the same code the console uses, so what you see is what would run. What is ' +
+      'missing is everything that needs the cluster: submitting, the queue, logs and downloads. Take ' +
+      'the command this page gives you to a terminal, or point it at a console you have running.</span>';
+  } else if (S.demo) {
+    document.title = "plain, DEMO";
+    $("demobar").hidden = false;
+    $("demobar").innerHTML = esc(m.demo_note) +
+      '<span>Everything you build here is real: the parameters, the checks and the sbatch script you ' +
+      'see under Preview are produced by the same code a submit would use. Only the answers that ' +
+      'would have come from the cluster are made up. Restart without <b>--demo</b> to use a cluster.</span>';
+  }
+  if (selected()) renderActions();
+}).catch(showError);
+loadRuns(false);
+setInterval(tickAge, 5000);
+setInterval(function () { if (!document.hidden) { loadRuns(false); var r = selected(); if (r && r.state === "RUNNING" && S.tab === "log") loadPane(); } }, 30000);
+</script>
+</body>
+</html>
